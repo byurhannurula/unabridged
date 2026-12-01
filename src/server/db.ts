@@ -187,6 +187,10 @@ const MIGRATIONS: ((database: DatabaseSync) => void)[] = [
   (database) => {
     database.exec('ALTER TABLE feeds ADD COLUMN alerted_at INTEGER');
   },
+  (database) => {
+    // Sources removed in the dashboard, so an old makefulltextfeed.php request does not add them again.
+    database.exec('CREATE TABLE removed_feeds (url TEXT PRIMARY KEY, removed_at INTEGER NOT NULL)');
+  },
 ];
 
 function migrate(database: DatabaseSync): void {

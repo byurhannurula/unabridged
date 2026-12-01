@@ -121,7 +121,8 @@ export function FeedDetail({ id }: { id: string }) {
       <footer className="danger-zone">
         {confirmDelete ? (
           <p>
-            Remove this feed and its history? A reader that still requests it adds it again.{' '}
+            Remove this feed and its history? A reader that still requests it gets an error, and the feed does not come
+            back.{' '}
             <button
               type="button"
               className="button button-danger"

@@ -16,7 +16,7 @@ export const publicRoutes = new Hono();
 publicRoutes.use('/f/*', etag({ weak: true }));
 publicRoutes.use('/makefulltextfeed.php', etag({ weak: true }));
 
-type Status = 400 | 403 | 404 | 500 | 502 | 504;
+type Status = 400 | 403 | 404 | 410 | 500 | 502 | 504;
 
 function errorStatus(error: unknown): Status {
   return error instanceof RequestError ? (error.status as Status) : 500;

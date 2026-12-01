@@ -10,6 +10,7 @@ import { resolveSource } from '../../sources/resolve.ts';
 import { failedArticleUrls } from '../../store/articles.ts';
 import {
   createFeed,
+  deleteFeed,
   feedHealth,
   getFeed,
   getFeedByUrl,
@@ -135,7 +136,7 @@ feeds.post('/:id/retry-failed', async (c) => {
 });
 
 feeds.delete('/:id', (c) => {
-  db.prepare('DELETE FROM feeds WHERE id = ?').run(Number(c.req.param('id')));
+  deleteFeed(Number(c.req.param('id')));
   return c.json({ ok: true });
 });
 

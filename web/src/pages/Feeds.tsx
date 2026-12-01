@@ -220,7 +220,8 @@ export function Feeds() {
           <div className="form">
             <p>
               Remove <strong>{removing.displayName}</strong> and its history? A reader that still requests{' '}
-              <code>/f/{removing.slug}</code> gets an error.
+              <code>/f/{removing.slug}</code> gets an error, and the feed does not come back. To use it again, add it
+              here.
             </p>
             <div className="drawer-footer">
               <button type="button" className="button button-quiet" onClick={() => setRemoving(null)}>

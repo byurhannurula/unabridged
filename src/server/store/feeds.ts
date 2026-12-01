@@ -47,12 +47,25 @@ export function createFeed(
   title: string | null = null,
 ): FeedRow {
   if (getFeedByUrl(url)) throw new FeedConflictError(`A feed for ${url} already exists`);
+  db.prepare('DELETE FROM removed_feeds WHERE url = ?').run(url);
   const label = name ?? title;
   const slug = uniqueSlug(label ? slugify(label) : slugFromUrl(url), slugTaken(0));
   const result = db
     .prepare('INSERT INTO feeds(url, slug, slug_locked, name, options, created_at) VALUES(?, ?, ?, ?, ?, ?)')
     .run(url, slug, label ? 1 : 0, name, JSON.stringify(options), Date.now());
   return getFeed(Number(result.lastInsertRowid))!;
+}
+
+/** Remove a feed and remember its source, so a reader that still asks for it does not add it back. */
+export function deleteFeed(id: number): void {
+  const feed = getFeed(id);
+  if (!feed) return;
+  db.prepare('INSERT OR REPLACE INTO removed_feeds(url, removed_at) VALUES(?, ?)').run(feed.url, Date.now());
+  db.prepare('DELETE FROM feeds WHERE id = ?').run(id);
+}
+
+export function wasRemoved(url: string): boolean {
+  return db.prepare('SELECT 1 FROM removed_feeds WHERE url = ?').get(url) !== undefined;
 }
 
 /** Count a reader request. Legacy query-string URLs also carry the options, so store those. */

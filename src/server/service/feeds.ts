@@ -14,6 +14,7 @@ import {
   getFeed,
   getFeedByUrl,
   recordRequest,
+  wasRemoved,
   saveValidators,
   setFetchFailedCount,
   type Trigger,
@@ -41,9 +42,15 @@ export function serveFeed(feed: FeedRow, selfUrl: string, trigger: Trigger = 're
  * Serve a Full-Text RSS style request, where the query string carries the source URL and options.
  * Unknown sources are registered, so they show up in the dashboard and get a stable /f/ address.
  */
-export function serveByQuery(rawUrl: string, options: FeedOptions, selfUrl: string): Promise<OutputFeed> {
+export async function serveByQuery(rawUrl: string, options: FeedOptions, selfUrl: string): Promise<OutputFeed> {
   const url = normalizeUrl(rawUrl);
-  const existing = getFeedByUrl(url) ?? createFeed(url, options);
+  let existing = getFeedByUrl(url);
+  if (!existing) {
+    if (wasRemoved(url)) {
+      throw new RequestError('This feed was removed in the Unabridged dashboard. Add it there again to use it.', 410);
+    }
+    existing = createFeed(url, options);
+  }
   recordRequest(existing.id, options);
   return serveFeed(getFeed(existing.id)!, selfUrl);
 }
