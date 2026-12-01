@@ -71,14 +71,15 @@ jobs:
             org.opencontainers.image.title=Unabridged
             org.opencontainers.image.description=Self-hosted full-text RSS for any feed reader
 
+      # A push goes by digest only, so no tag points at the image before it is signed.
       - name: Build
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: ${{ inputs.platforms }}
-          push: ${{ inputs.push }}
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: ${{ inputs.push && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', steps.name.outputs.image) || '' }}
+          tags: ${{ !inputs.push && steps.meta.outputs.tags || '' }}
           labels: ${{ steps.meta.outputs.labels }}
           annotations: ${{ steps.meta.outputs.annotations }}
           cache-from: type=gha
@@ -97,3 +98,18 @@ jobs:
           DIGEST: ${{ steps.build.outputs.digest }}
         # Keyless: the signature is tied to this workflow run through GitHub's OIDC token.
         run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      - name: Tag the signed image
+        if: inputs.push
+        env:
+          IMAGE: ${{ steps.name.outputs.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        # With one source and no new annotations, imagetools reuses the index unchanged,
+        # so every tag resolves to the signed digest.
+        run: |
+          args=()
+          while IFS= read -r t; do
+            if [ -n "$t" ]; then args+=(-t "$t"); fi
+          done <<<"$TAGS"
+          docker buildx imagetools create "${args[@]}" "${IMAGE}@${DIGEST}"

@@ -11,7 +11,8 @@ services:
       - path: .env
         required: false
     ports:
-      - '${UNABRIDGED_BIND:-127.0.0.1}:${UNABRIDGED_PORT:-8080}:8080'
+      # PORT in .env also changes the port the app listens on inside the container.
+      - '${UNABRIDGED_BIND:-127.0.0.1}:${UNABRIDGED_PORT:-8080}:${PORT:-8080}'
     volumes:
       - unabridged-data:/data
     mem_limit: ${UNABRIDGED_MEMORY:-256m}

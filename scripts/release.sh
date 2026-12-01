@@ -78,16 +78,21 @@ step "Commits in this release"
 last=$(git describe --tags --abbrev=0 2>/dev/null || true)
 git --no-pager log --oneline "${last:+$last..}HEAD"
 
+undo() {
+  trap - EXIT INT TERM
+  git tag -d "$tag" >/dev/null
+  git reset --quiet --hard HEAD~1
+}
+
 step "Bumping to $next"
 pnpm version "$next" --no-git-tag-version >/dev/null
 git add package.json
 git commit --quiet -m "Release $tag"
 git tag -a "$tag" -m "$tag"
-
-undo() {
-  git tag -d "$tag" >/dev/null
-  git reset --quiet --hard HEAD~1
-}
+# Any exit before a successful push (a failed push, Ctrl+C at the prompt) removes the commit and tag,
+# so a rerun does not bump twice. INT and TERM go through exit, so the EXIT trap runs undo once.
+trap undo EXIT
+trap 'exit 130' INT TERM
 
 if $dry_run; then
   undo
@@ -108,6 +113,7 @@ fi
 
 step "Pushing"
 git push --atomic origin main "$tag"
+trap - EXIT INT TERM
 
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null || true)
 echo
