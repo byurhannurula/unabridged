@@ -1,3 +1,4 @@
+import { useTheme } from './theme.ts';
 import { useEffect, useRef } from 'react';
 import { toast as sonner, Toaster as SonnerToaster } from 'sonner';
 import { navigate } from './router.tsx';
@@ -35,11 +36,12 @@ export function Toaster() {
       raise = null;
     };
   }, []);
+  const { resolved } = useTheme();
   return (
     <div ref={ref} className="toast-layer" popover="manual">
       <SonnerToaster
         position="bottom-right"
-        theme="system"
+        theme={resolved}
         closeButton
         richColors={false}
         duration={5000}

@@ -1,3 +1,4 @@
+import { useTheme } from '../theme.ts';
 import { Check, CircleAlert, CircleCheck, CircleX, Clock, Copy, History, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FeedStatus, FetchStatus, Method } from '../api.ts';
@@ -249,12 +250,12 @@ export function Drawer({
 
 /** Render extracted HTML in a sandboxed frame: no scripts, and article CSS cannot leak into the app. */
 export function ArticleFrame({ html, title }: { html: string; title: string }) {
-  const dark = typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches;
+  const dark = useTheme().resolved === 'dark';
   const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>
     :root{color-scheme:${dark ? 'dark' : 'light'}}
-    body{margin:0;padding:24px 28px 48px;font:18px/1.62 Georgia,'Iowan Old Style',serif;color:${dark ? '#dde3ee' : '#1d2433'};background:${dark ? '#161c28' : '#fff'};max-width:68ch}
+    body{margin:0;padding:24px 28px 48px;font:18px/1.62 Georgia,'Iowan Old Style',serif;color:${dark ? '#ededed' : '#171717'};background:${dark ? '#111111' : '#fff'};max-width:68ch}
     img,video,iframe{max-width:100%;height:auto}figure{margin:1.4em 0}figcaption{font-size:.85em;opacity:.75}
-    a{color:inherit}pre{overflow:auto;font-size:.85em}blockquote{margin-left:0;padding-left:1em;border-left:3px solid #8893a6}
+    a{color:inherit}pre{overflow:auto;font-size:.85em}blockquote{margin-left:0;padding-left:1em;border-left:3px solid #8a8a8a}
     h1,h2,h3{line-height:1.25}
   </style></head><body>${html}</body></html>`;
   return (

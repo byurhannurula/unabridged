@@ -6,8 +6,8 @@
   --ink-2: #474747;
   --muted: #6b6b6b;
   --line: #e5e5e5;
-  --accent: #c2410c;
-  --accent-ink: #ffffff;
+  --accent: #f97316;
+  --accent-ink: #1c0a00;
   --selected: #f0f0f0;
   --ok: #2e7d5b;
   --ok-soft: #e1f1e9;
@@ -23,8 +23,9 @@
   color-scheme: light;
 }
 
+/* Dark follows the system unless the viewer picked light; the toggle stamps data-theme on <html>. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --paper: #0a0a0a;
     --surface: #111111;
     --surface-2: #171717;
@@ -44,6 +45,27 @@
     --tick-empty: #242424;
     color-scheme: dark;
   }
+}
+
+:root[data-theme='dark'] {
+  --paper: #0a0a0a;
+  --surface: #111111;
+  --surface-2: #171717;
+  --ink: #ededed;
+  --ink-2: #b5b5b5;
+  --muted: #8a8a8a;
+  --line: #262626;
+  --accent: #fb8c4c;
+  --accent-ink: #1a0d05;
+  --selected: #1f1f1f;
+  --ok: #5cc196;
+  --ok-soft: #173126;
+  --stale: #e6c14f;
+  --stale-soft: #33290f;
+  --error: #f08a80;
+  --error-soft: #3a1c1a;
+  --tick-empty: #242424;
+  color-scheme: dark;
 }
 
 * {
@@ -1299,8 +1321,13 @@ textarea {
   margin-left: -14px;
 }
 
-.danger-zone > .button-quiet:hover:not(:disabled) {
+/* A quiet button that deletes something turns red only on hover, so it stays calm until it is meant. */
+.button-quiet.button-destructive:hover:not(:disabled) {
   color: var(--error);
+}
+
+.rule-page-test {
+  margin-top: 4px;
 }
 
 .rules-list .list-title,
@@ -1485,4 +1512,86 @@ select {
 
 .site-footer a:hover {
   color: var(--ink);
+}
+
+.theme-toggle {
+  margin-left: auto;
+}
+
+/* In the side panel the settings stack, without the card around them. */
+.settings-compact {
+  background: none;
+  border: 0;
+}
+
+.settings-compact .settings-section {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 20px 0;
+}
+
+.settings-compact .settings-section:first-child {
+  padding-top: 0;
+}
+
+.feed-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Placed by RowMenu under its button; the popover top layer keeps it above the list. */
+.row-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 180px;
+  padding: 4px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+
+.row-menu:popover-open {
+  display: grid;
+}
+
+.row-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  font: inherit;
+  font-weight: 500;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.row-menu-item:hover,
+.row-menu-item:focus-visible {
+  background: var(--selected);
+  outline: none;
+}
+
+.row-menu-destructive {
+  color: var(--error);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .row-menu:popover-open {
+    animation: row-menu-in 120ms ease-out;
+  }
+
+  @keyframes row-menu-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
 }

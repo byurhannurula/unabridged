@@ -1,7 +1,8 @@
 import { FilePen, FlaskConical, Save, ScanText } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api, useAsync, type ExtractResult } from '../api.ts';
-import { ArticleFrame, duration, Facts, MethodTag, Notice } from '../components/ui.tsx';
+import { ExtractionReport } from '../components/ExtractionReport.tsx';
+import { Notice } from '../components/ui.tsx';
 import { useAction } from '../hooks.ts';
 import { useSearch } from '../router.tsx';
 
@@ -13,20 +14,6 @@ function ruleNameFor(url: string): string {
   } catch {
     return '';
   }
-}
-
-/** Steps can repeat, so key each by its text and how often that text has appeared so far. */
-function withKeys(steps: string[]): { key: string; step: string }[] {
-  const seen = new Map<string, number>();
-  return steps.map((step) => {
-    const count = (seen.get(step) ?? 0) + 1;
-    seen.set(step, count);
-    return { key: `${step}#${count}`, step };
-  });
-}
-
-function isProblem(step: string): boolean {
-  return step.startsWith('Error') || step.includes('did not match');
 }
 
 const STARTER_RULE = (name: string) => `# Rule for ${name}\nbody: //article\nstrip_id_or_class: related\n`;
@@ -154,37 +141,17 @@ export function Tester() {
         <div className="tester-result">
           <Notice tone="error">{error}</Notice>
           {result && (
-            <>
-              <div className="result-head">
-                <h2>{result.title ?? 'Untitled'}</h2>
-                <Facts
-                  items={[
-                    ['Result', <MethodTag key="m" method={result.method} />],
-                    ['Words', result.wordCount.toLocaleString()],
-                    ['Pages', result.pages],
-                    ['Time', duration(result.durationMs)],
-                  ]}
-                />
-              </div>
-              <ol className="steps">
-                {withKeys(result.steps).map(({ key, step }) => (
-                  <li key={key} className={isProblem(step) ? 'text-error' : undefined}>
-                    {step}
-                  </li>
-                ))}
-              </ol>
-              {!editing && (
-                <button type="button" className="button" onClick={openEditor}>
-                  <FilePen aria-hidden />
-                  {result.ruleFiles.length ? 'Edit this site’s rule' : 'Write a rule for this site'}
-                </button>
-              )}
-              {result.content ? (
-                <ArticleFrame html={result.content} title="Extracted article" />
-              ) : (
-                <Notice tone="error">{result.error ?? 'No content found.'}</Notice>
-              )}
-            </>
+            <ExtractionReport
+              result={result}
+              actions={
+                !editing && (
+                  <button type="button" className="button" onClick={openEditor}>
+                    <FilePen aria-hidden />
+                    {result.ruleFiles.length ? 'Edit this site’s rule' : 'Write a rule for this site'}
+                  </button>
+                )
+              }
+            />
           )}
         </div>
       </div>

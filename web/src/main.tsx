@@ -11,6 +11,7 @@ import { Rules } from './pages/Rules.tsx';
 import { Tester } from './pages/Tester.tsx';
 import { Footer } from './components/Footer.tsx';
 import { Logo } from './components/Logo.tsx';
+import { ThemeToggle } from './components/ThemeToggle.tsx';
 import { Link, usePath } from './router.tsx';
 import { Toaster } from './toast.tsx';
 import './styles.css';
@@ -85,6 +86,7 @@ function App() {
             </Link>
           ))}
         </nav>
+        <ThemeToggle />
       </header>
       <main id="main">{locked ? <KeyGate onDone={() => setAttempt((n) => n + 1)} /> : <Page path={path} />}</main>
       <Footer />

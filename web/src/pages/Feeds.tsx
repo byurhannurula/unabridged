@@ -1,8 +1,10 @@
-import { Plus, Search, Upload } from 'lucide-react';
+import { ArrowUpRight, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api, useResource, type Candidate, type FeedOptions, type FeedSummary, type ImportResult } from '../api.ts';
 import { FeedOptionsFields } from '../components/FeedOptionsFields.tsx';
+import { FeedSettings } from '../components/FeedSettings.tsx';
 import { PublicUrlNotice } from '../components/PublicUrlNotice.tsx';
+import { RowMenu } from '../components/RowMenu.tsx';
 import { CopyButton, Drawer, Empty, Notice, RelTime, Ribbon, StatusBadge } from '../components/ui.tsx';
 import { useAction } from '../hooks.ts';
 import { Link, navigate } from '../router.tsx';
@@ -57,6 +59,24 @@ export function Feeds() {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [panel, setPanel] = useState<Panel>(null);
+  const [editing, setEditing] = useState<FeedSummary | null>(null);
+  const [removing, setRemoving] = useState<FeedSummary | null>(null);
+  const rowAction = useAction();
+
+  const fetchNow = (feed: FeedSummary) =>
+    rowAction.run('fetch', async () => {
+      const r = await api<{ items: number }>(`/feeds/${feed.id}/refresh`, { method: 'POST' });
+      reload();
+      return `Fetched ${feed.displayName}: ${r.items} articles.`;
+    });
+
+  const remove = (feed: FeedSummary) =>
+    rowAction.run('remove', async () => {
+      await api(`/feeds/${feed.id}`, { method: 'DELETE' });
+      setRemoving(null);
+      reload();
+      return `Removed ${feed.displayName}.`;
+    });
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -151,7 +171,18 @@ export function Feeds() {
               <span className="feed-time">
                 <RelTime at={feed.last_fetch_at} />
               </span>
-              <CopyButton value={feed.readerUrl} label="Copy address" className="button button-small" />
+              <span className="feed-actions">
+                <CopyButton value={feed.readerUrl} label="Copy address" className="button button-small" />
+                <RowMenu
+                  label={`More actions for ${feed.displayName}`}
+                  items={[
+                    { label: 'Fetch now', icon: RefreshCw, onSelect: () => fetchNow(feed) },
+                    { label: 'Settings', icon: SlidersHorizontal, onSelect: () => setEditing(feed) },
+                    { label: 'Open feed page', icon: ArrowUpRight, onSelect: () => navigate(`/feeds/${feed.id}`) },
+                    { label: 'Remove…', icon: Trash2, destructive: true, onSelect: () => setRemoving(feed) },
+                  ]}
+                />
+              </span>
             </li>
           ))}
         </ul>
@@ -167,6 +198,47 @@ export function Feeds() {
         }}
       />
       <ImportFeeds open={panel === 'import'} onClose={() => setPanel(null)} onImported={reload} />
+      <Drawer
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title={editing ? `${editing.displayName} settings` : 'Settings'}
+      >
+        {editing && (
+          <FeedSettings
+            key={editing.id}
+            feed={editing}
+            compact
+            onSaved={() => {
+              setEditing(null);
+              reload();
+            }}
+          />
+        )}
+      </Drawer>
+      <Drawer open={removing !== null} onClose={() => setRemoving(null)} title="Remove feed">
+        {removing && (
+          <div className="form">
+            <p>
+              Remove <strong>{removing.displayName}</strong> and its history? A reader that still requests{' '}
+              <code>/f/{removing.slug}</code> gets an error.
+            </p>
+            <div className="drawer-footer">
+              <button type="button" className="button button-quiet" onClick={() => setRemoving(null)}>
+                Keep it
+              </button>
+              <button
+                type="button"
+                className="button button-danger"
+                disabled={rowAction.busy !== null}
+                onClick={() => remove(removing)}
+              >
+                <Trash2 aria-hidden />
+                {rowAction.busy === 'remove' ? 'Removing…' : 'Remove feed'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Drawer>
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { CircleCheck, CircleX, CopyPlus, Download, FlaskConical, Plus, Save, Trash2 } from 'lucide-react';
-import { useDeferredValue, useState } from 'react';
-import { api, useResource, type Method, type Stats } from '../api.ts';
+import { useDeferredValue, useState, type FormEvent } from 'react';
+import { api, useResource, type ExtractResult, type Method, type Stats } from '../api.ts';
+import { ExtractionReport } from '../components/ExtractionReport.tsx';
 import { Empty, MethodTag, RelTime } from '../components/ui.tsx';
 import { useAction } from '../hooks.ts';
 
@@ -19,6 +20,7 @@ type Selected = { source: Source; name: string };
 
 const NEW_RULE = '# Article body\nbody: //article\n';
 const VALID_NAME = /^[a-z0-9.\-_]+\.txt$/i;
+const TEST_URL = /^\s*test_url:\s*(\S+)/gm;
 
 function RuleButtons({
   names,
@@ -63,10 +65,26 @@ export function Rules() {
   const body = draft?.key === key ? draft.text : (loaded.data?.body ?? '');
 
   const [tests, setTests] = useState<{ key: string; results: TestResult[] } | null>(null);
+  const [pageUrl, setPageUrl] = useState('');
+  const [pageTest, setPageTest] = useState<{ key: string; result: ExtractResult } | null>(null);
+  const testUrls = [...body.matchAll(TEST_URL)].map((m) => m[1]);
+
+  // Runs the text in the editor, saved or not, so a change can be checked before it is saved.
+  const testOnPage = (event: FormEvent) => {
+    event.preventDefault();
+    const url = pageUrl.trim() || testUrls[0];
+    if (!url) return;
+    action.run('page', async () => {
+      const result = await api<ExtractResult>('/extract', { method: 'POST', json: { url, rules: body } });
+      setPageTest({ key: key ?? '', result });
+    });
+  };
 
   const select = (next: Selected) => {
     setDraft(null);
     setTests(null);
+    setPageTest(null);
+    setPageUrl('');
     setSelected(next);
   };
 
@@ -200,17 +218,51 @@ export function Rules() {
                       <Save aria-hidden />
                       Save rule
                     </button>
-                    <button type="button" className="button button-quiet" onClick={() => remove(selected.name)}>
+                    <button
+                      type="button"
+                      className="button button-quiet button-destructive"
+                      onClick={() => remove(selected.name)}
+                    >
                       <Trash2 aria-hidden />
                       Delete custom rule
                     </button>
                   </>
                 )}
-                <button type="button" className="button" disabled={action.busy !== null} onClick={runTests}>
-                  <FlaskConical aria-hidden />
-                  {action.busy === 'test' ? 'Testing…' : 'Test rule'}
-                </button>
+                {testUrls.length > 0 && (
+                  <button type="button" className="button" disabled={action.busy !== null} onClick={runTests}>
+                    <CircleCheck aria-hidden />
+                    {action.busy === 'test' ? 'Checking…' : `Run ${testUrls.length} test_url checks`}
+                  </button>
+                )}
               </div>
+              <form className="field rule-page-test" onSubmit={testOnPage}>
+                <span className="field-label">Test this rule on an article</span>
+                <div className="copy-row">
+                  <input
+                    type="url"
+                    value={pageUrl}
+                    onChange={(e) => setPageUrl(e.target.value)}
+                    placeholder={
+                      testUrls[0] ?? `https://${selected.name.replace(/\.txt$/, '').replace(/^\./, '')}/an-article`
+                    }
+                    aria-label="Article address"
+                  />
+                  <button
+                    type="submit"
+                    className="button"
+                    disabled={action.busy !== null || (!pageUrl.trim() && !testUrls[0])}
+                  >
+                    <FlaskConical aria-hidden />
+                    {action.busy === 'page' ? 'Testing…' : 'Test'}
+                  </button>
+                </div>
+                <span className="small muted">Uses the text above, so you can test a change before you save it.</span>
+              </form>
+              {pageTest?.key === key && (
+                <div className="tester-result">
+                  <ExtractionReport result={pageTest.result} />
+                </div>
+              )}
               {tests?.key === key && tests.results.length > 0 && (
                 <ul className="rule-tests">
                   {tests.results.map((t) => (
