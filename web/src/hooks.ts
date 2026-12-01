@@ -1,27 +1,27 @@
 import { useState } from 'react';
+import { toast, type Toast } from './toast.tsx';
 
-type Message = { text: string; tone: 'info' | 'error' } | null;
+type Result = string | { text: string; link: Toast['link'] } | void;
 
 /**
- * Track one async action at a time: which one is busy, and the message it ended with.
- * Each action returns the success text to show.
+ * Track one async action at a time and report how it ended in a toast.
+ * Each action may return the success text, optionally with a link.
  */
 export function useAction() {
   const [busy, setBusy] = useState<string | null>(null);
-  const [message, setMessage] = useState<Message>(null);
 
-  const run = async (name: string, action: () => Promise<string | void>) => {
+  const run = async (name: string, action: () => Promise<Result>) => {
     setBusy(name);
-    setMessage(null);
     try {
-      const text = await action();
-      if (text) setMessage({ text, tone: 'info' });
+      const result = await action();
+      if (typeof result === 'string') toast.info(result);
+      else if (result) toast.info(result.text, result.link);
     } catch (error) {
-      setMessage({ text: (error as Error).message, tone: 'error' });
+      toast.error((error as Error).message);
     } finally {
       setBusy(null);
     }
   };
 
-  return { busy, message, run, clear: () => setMessage(null) };
+  return { busy, run };
 }

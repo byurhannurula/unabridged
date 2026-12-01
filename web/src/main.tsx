@@ -9,6 +9,7 @@ import { Feeds } from './pages/Feeds.tsx';
 import { Rules } from './pages/Rules.tsx';
 import { Tester } from './pages/Tester.tsx';
 import { Link, usePath } from './router.tsx';
+import { Toaster } from './toast.tsx';
 import './styles.css';
 
 const NAV = [
@@ -87,6 +88,7 @@ function App() {
         </nav>
       </header>
       <main id="main">{locked ? <KeyGate onDone={() => setAttempt((n) => n + 1)} /> : <Page path={path} />}</main>
+      <Toaster />
     </>
   );
 }

@@ -293,10 +293,8 @@ function AddFeed({
         </div>
       )}
 
-      <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
-
       {candidates && (
-        <div className="form-actions">
+        <div className="drawer-footer">
           <button
             type="button"
             className="button button-primary"
@@ -340,7 +338,7 @@ function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: ()
 
   return (
     <Drawer open={open} onClose={onClose} title="Import feeds">
-      <form className="form" onSubmit={submit}>
+      <form id="import-form" className="form" onSubmit={submit}>
         <p className="muted">
           Export OPML from your feed reader and load it here. Addresses like <code>…/makefulltextfeed.php?url=…</code>{' '}
           from any Full-Text RSS server become their source feed, with the same options.
@@ -353,12 +351,6 @@ function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: ()
           <span className="field-label">Or paste the OPML</span>
           <textarea rows={8} value={opml} onChange={(e) => setOpml(e.target.value)} spellCheck={false} />
         </label>
-        <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
-        <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={action.busy !== null || !opml.trim()}>
-            {action.busy ? 'Importing…' : 'Import feeds'}
-          </button>
-        </div>
       </form>
       {results && results.length > 0 && (
         <div className="table-wrap import-results">
@@ -387,6 +379,16 @@ function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: ()
         </div>
       )}
       {results && <p className="muted small">Next: copy each feed’s address from the list into your reader.</p>}
+      <div className="drawer-footer">
+        <button
+          type="submit"
+          form="import-form"
+          className="button button-primary"
+          disabled={action.busy !== null || !opml.trim()}
+        >
+          {action.busy ? 'Importing…' : 'Import feeds'}
+        </button>
+      </div>
     </Drawer>
   );
 }

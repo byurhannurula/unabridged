@@ -133,11 +133,17 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     headers['content-type'] = 'application/json';
     body = JSON.stringify(init.json);
   }
-  const response = await fetch(`/api${path}`, {
-    ...init,
-    body,
-    headers: { ...headers, ...(init.headers as Record<string, string>) },
-  });
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      ...init,
+      body,
+      headers: { ...headers, ...(init.headers as Record<string, string>) },
+    });
+  } catch {
+    // fetch() only rejects when no response arrived at all.
+    throw new ApiError('Cannot reach the Unabridged server. Check that it is running, then reload the page.', 0);
+  }
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
     throw new ApiError(

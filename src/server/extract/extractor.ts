@@ -173,6 +173,7 @@ export type ExtractInput = {
 
 export async function extractArticle(input: ExtractInput): Promise<ExtractResult> {
   const started = Date.now();
+  let waitedMs = 0;
   const steps: string[] = [];
   const result: ExtractResult = {
     url: input.url,
@@ -205,13 +206,20 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
     let resolved = resolveConfig(url);
     let rules = input.ruleOverride ?? resolved?.config ?? null;
     result.ruleFiles = input.ruleOverride ? ['(editor)'] : (resolved?.files ?? []);
-    steps.push(rules ? `Rules: ${result.ruleFiles.join(', ') || 'global'}` : 'No site rules for this host');
+    steps.push(
+      result.ruleFiles.length
+        ? `Rules: ${result.ruleFiles.join(', ')}`
+        : rules
+          ? 'No rule for this site; using the generic rules (global.txt)'
+          : 'No rules for this site',
+    );
 
     let html: string;
     if (input.html !== undefined) {
       html = input.html;
     } else {
       const page = await httpGet(url, { headers: rules?.httpHeaders });
+      waitedMs += page.waitedMs;
       html = page.body;
       url = page.url;
       result.httpStatus = page.status;
@@ -239,6 +247,7 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
       if (single && single !== url) {
         try {
           const page = await httpGet(single, { headers: rules.httpHeaders });
+          waitedMs += page.waitedMs;
           html = applyReplacements(page.body, rules);
           doc = parseDocument(html);
           url = page.url;
@@ -281,6 +290,7 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
           seen.add(next);
           try {
             const page = await httpGet(next, { headers: rules.httpHeaders });
+            waitedMs += page.waitedMs;
             const pageDoc = parseDocument(applyReplacements(page.body, rules));
             stripByConfig(pageDoc, rules);
             const nextLink = linkFrom(pageDoc, rules.nextPageLink, page.url);
@@ -351,6 +361,7 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
   }
 
   result.wordCount = wordCount(result.content);
-  result.durationMs = Date.now() - started;
+  // Report work time only; queueing behind other requests to the same site is not the page's fault.
+  result.durationMs = Math.max(0, Date.now() - started - waitedMs);
   return result;
 }

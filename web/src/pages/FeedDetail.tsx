@@ -72,8 +72,6 @@ export function FeedDetail({ id }: { id: string }) {
         </div>
       </header>
 
-      <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
-
       <div className="health">
         <div className="health-status">
           <StatusBadge status={feed.last_status} />
@@ -276,7 +274,7 @@ function ArticleDrawer({
               ['Attempts', article.attempts],
             ]}
           />
-          <Notice tone="error">{article.error ?? action.message?.text}</Notice>
+          <Notice tone="error">{article.error}</Notice>
           {article.status === 'failed' && article.next_retry_at && (
             <p className="muted">
               Next automatic retry <RelTime at={article.next_retry_at} />.
@@ -359,7 +357,6 @@ function FeedSettings({ feed, onSaved }: { feed: FeedSummary; onSaved: () => voi
         </span>
       </label>
       <FeedOptionsFields value={options} onChange={setOptions} />
-      <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
       <div className="actions">
         <button type="submit" className="button button-primary" disabled={action.busy !== null}>
           {action.busy ? 'Saving…' : 'Save settings'}

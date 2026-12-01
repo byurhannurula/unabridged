@@ -195,6 +195,10 @@ main {
 }
 
 .page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 20px;
   max-width: 1180px;
   margin: 0 auto;
 }
@@ -209,7 +213,6 @@ main {
   align-items: flex-start;
   gap: 24px;
   flex-wrap: wrap;
-  margin-bottom: 24px;
 }
 
 .page-head > div {
@@ -244,7 +247,7 @@ main {
 }
 
 .crumbs {
-  margin-bottom: 8px;
+  margin-bottom: -12px;
   font-size: 0.9rem;
 }
 
@@ -259,6 +262,7 @@ main {
 .alert,
 .notice {
   display: block;
+  margin: 0;
 }
 
 .notice {
@@ -375,7 +379,6 @@ textarea {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  margin-bottom: 12px;
 }
 
 .search {
@@ -446,7 +449,7 @@ textarea {
 .copy-field {
   display: grid;
   gap: 6px;
-  margin: 20px 0;
+  margin: 0;
 }
 
 .copy-row {
@@ -465,7 +468,6 @@ textarea {
 .url-form {
   display: flex;
   gap: 8px;
-  margin-bottom: 24px;
 }
 
 .url-form input {
@@ -695,7 +697,6 @@ textarea {
 
 .facts-wide {
   padding: 16px 20px;
-  margin-bottom: 20px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
@@ -704,7 +705,7 @@ textarea {
 .tabs {
   display: flex;
   gap: 4px;
-  margin: 8px 0 12px;
+  margin: 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -772,7 +773,7 @@ textarea {
 }
 
 .danger-zone {
-  margin-top: 32px;
+  margin-top: 12px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
@@ -808,6 +809,9 @@ textarea {
 }
 
 .drawer-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
   padding: 20px 24px 40px;
   padding-top: calc(20px + env(safe-area-inset-top, 0px));
 }
@@ -817,7 +821,6 @@ textarea {
   justify-content: space-between;
   align-items: flex-start;
   gap: 16px;
-  margin-bottom: 18px;
 }
 
 .drawer-head h2 {
@@ -1040,6 +1043,11 @@ textarea {
   .drawer-inner {
     padding-inline: 16px;
   }
+
+  .drawer-footer {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1054,7 +1062,7 @@ textarea {
 /* Reader addresses */
 
 .hint {
-  margin: 0 0 16px;
+  margin: 0;
   padding: 10px 14px;
   border-radius: var(--radius-m);
   background: var(--stale-soft);
@@ -1103,10 +1111,6 @@ textarea {
 
 .prefix-input input:focus-visible {
   outline: none;
-}
-
-.import-results {
-  margin-top: 20px;
 }
 
 .toolbar .actions {
@@ -1193,12 +1197,115 @@ textarea {
   cursor: default;
 }
 
-.drawer .form + .form,
-.drawer .form + .notice,
-.drawer .form + .alert {
-  margin-top: 18px;
+/* Drawer footer stays in view while the form scrolls. */
+
+.drawer-footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 0 -24px -40px;
+  padding: 14px 24px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
 }
 
-.drawer .form-actions {
-  margin-top: 16px;
+.candidates legend {
+  margin-bottom: 8px;
+}
+
+/* Toasts */
+
+.toaster {
+  position: fixed;
+  inset: auto 16px calc(16px + env(safe-area-inset-bottom, 0px)) auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  z-index: 50;
+  display: grid;
+  gap: 8px;
+  width: min(420px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.toast-list {
+  display: grid;
+  gap: 8px;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 12px 12px 16px;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--accent);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 8px 24px rgb(16 21 31 / 0.18);
+  pointer-events: auto;
+  animation: toast-in 160ms ease-out;
+}
+
+.toast-error {
+  border-left-color: var(--error);
+}
+
+.toast-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.toast-close {
+  padding: 0 6px;
+  font: inherit;
+  font-size: 1.2rem;
+  line-height: 1.2;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.toast-close:hover {
+  color: var(--ink);
+}
+
+@keyframes toast-in {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+
+/* Alignment fixes */
+
+.page-head p:not(.lede) {
+  margin: 8px 0 0;
+}
+
+.prefix-input span,
+.prefix-input input {
+  font-size: 0.9rem;
+}
+
+.danger-zone > .button-quiet,
+.danger-zone p {
+  margin: 0;
+}
+
+.danger-zone > .button-quiet {
+  padding-left: 0;
+}
+
+.rules-list .list-title,
+.rules-list > p {
+  margin: 0;
+  padding-inline: 8px;
 }

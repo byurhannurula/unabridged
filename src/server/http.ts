@@ -7,6 +7,8 @@ export type FetchResult = {
   body: string;
   contentType: string;
   notModified: boolean;
+  /** Time spent queued behind other requests and per-host spacing, not on the network. */
+  waitedMs: number;
 };
 
 export class HttpError extends Error {
@@ -122,6 +124,7 @@ async function attempt(url: string, options: FetchOptions): Promise<FetchResult>
       body: '',
       contentType,
       notModified: true,
+      waitedMs: 0,
     };
   }
   if (!response.ok) {
@@ -136,6 +139,7 @@ async function attempt(url: string, options: FetchOptions): Promise<FetchResult>
     body: decode(bytes, contentType),
     contentType,
     notModified: false,
+    waitedMs: 0,
   };
 }
 
@@ -183,6 +187,8 @@ async function politeness(host: string): Promise<void> {
 
 export async function httpGet(url: string, options: FetchOptions = {}): Promise<FetchResult> {
   const host = new URL(url).host;
+  const queued = Date.now();
+  let waited = 0;
   const retries = options.retries ?? 1;
   // Queue per host first, so requests waiting on a slow or rate-limited host do not hold global slots.
   return hostLimiter(host).run(async () => {
@@ -190,7 +196,11 @@ export async function httpGet(url: string, options: FetchOptions = {}): Promise<
     for (let i = 0; i <= retries; i++) {
       try {
         await politeness(host);
-        return await globalLimiter.run(() => attempt(url, options));
+        const result = await globalLimiter.run(() => {
+          waited = Date.now() - queued;
+          return attempt(url, options);
+        });
+        return { ...result, waitedMs: waited };
       } catch (error) {
         lastError = error;
         if (error instanceof HttpError && error.status === 429 && error.headers) {

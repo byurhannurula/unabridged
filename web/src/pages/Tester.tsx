@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { api, useAsync, type ExtractResult } from '../api.ts';
 import { ArticleFrame, duration, Facts, MethodTag, Notice } from '../components/ui.tsx';
 import { useAction } from '../hooks.ts';
-import { Link, useSearch } from '../router.tsx';
+import { useSearch } from '../router.tsx';
 
 type Request = { url: string; rules?: string; run: number };
 
@@ -50,7 +50,6 @@ export function Tester() {
     const target = url.trim();
     if (!target) return;
     history.replaceState(null, '', `/test?url=${encodeURIComponent(target)}`);
-    save.clear();
     setRequest({ url: target, rules: withRules ? rules : undefined, run: (request?.run ?? 0) + 1 });
   };
 
@@ -74,7 +73,10 @@ export function Tester() {
     save.run('save', async () => {
       const name = ruleNameFor(result?.finalUrl ?? url);
       await api(`/rules/custom/${name}`, { method: 'PUT', json: { body: rules } });
-      return `Saved as custom rule ${name}. New fetches from this site use it.`;
+      return {
+        text: `Saved as custom rule ${name}. New fetches from this site use it.`,
+        link: { href: '/rules', label: 'Open rules' },
+      };
     });
 
   return (
@@ -134,13 +136,6 @@ export function Tester() {
                 Save as custom rule
               </button>
             </div>
-            <Notice tone={save.message?.tone}>
-              {save.message && (
-                <>
-                  {save.message.text} {save.message.tone === 'info' && <Link href="/rules">Open rules</Link>}
-                </>
-              )}
-            </Notice>
             <p className="small muted">
               Uses the FiveFilters format: <code>body:</code>, <code>title:</code> and <code>strip:</code> take XPath.
               See the{' '}

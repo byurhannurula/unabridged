@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from 'react';
 import { api, useResource, type Stats } from '../api.ts';
-import { Empty, Notice, RelTime } from '../components/ui.tsx';
+import { Empty, RelTime } from '../components/ui.tsx';
 import { useAction } from '../hooks.ts';
 
 type RuleList = { custom: string[]; standard: string[]; status: Stats['rules'] };
@@ -53,7 +53,6 @@ export function Rules() {
   const body = draft?.key === key ? draft.text : (loaded.data?.body ?? '');
 
   const select = (next: Selected) => {
-    action.clear();
     setDraft(null);
     setSelected(next);
   };
@@ -105,8 +104,6 @@ export function Rules() {
           {action.busy === 'update' ? 'Downloading…' : 'Update standard rules'}
         </button>
       </header>
-
-      <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
 
       <div className="rules">
         <aside className="rules-list">
