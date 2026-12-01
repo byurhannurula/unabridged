@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM node:24-alpine AS build
+FROM node:25-alpine AS build
 WORKDIR /app
 # pnpm version comes from the packageManager field; LEFTHOOK=0 skips git hook setup.
 ENV LEFTHOOK=0
@@ -11,7 +11,7 @@ COPY . .
 RUN pnpm run build
 
 # The server is bundled into one file, so the runtime image needs no node_modules.
-FROM node:24-alpine
+FROM node:25-alpine
 LABEL org.opencontainers.image.title="Unabridged" \
       org.opencontainers.image.description="Self-hosted full-text RSS for any feed reader" \
       org.opencontainers.image.licenses="MIT"
