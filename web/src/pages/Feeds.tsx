@@ -290,7 +290,7 @@ function AddFeed({
             </button>
           </div>
           <span id="source-help" className="small muted">
-            Also YouTube, GitHub, Reddit (r/name, u/name or a search address), Bluesky, Medium and X.
+            Also YouTube, GitHub, Reddit (r/name, u/name or a search address), Bluesky and Medium.
           </span>
         </label>
       </form>
