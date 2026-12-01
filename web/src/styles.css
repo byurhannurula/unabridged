@@ -313,6 +313,13 @@ main {
   color: var(--ink-2);
 }
 
+/* A quiet button shows a soft background on hover, not the outline of a normal button. */
+.button-quiet:hover:not(:disabled) {
+  background: var(--selected);
+  border-color: transparent;
+  color: var(--ink);
+}
+
 .button-danger {
   color: #fff;
   background: var(--error);
@@ -1286,8 +1293,14 @@ textarea {
   margin: 0;
 }
 
+/* Keep the padding, so the hover background has room around the icon, and pull the button back
+   so its icon still lines up with the text above it. */
 .danger-zone > .button-quiet {
-  padding-left: 0;
+  margin-left: -14px;
+}
+
+.danger-zone > .button-quiet:hover:not(:disabled) {
+  color: var(--error);
 }
 
 .rules-list .list-title,
