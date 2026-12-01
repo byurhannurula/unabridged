@@ -1,21 +1,21 @@
 :root {
-  --paper: #f3f3f1;
+  --paper: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f8f8f6;
-  --ink: #1f1f22;
-  --ink-2: #4b4b51;
-  --muted: #6c6c72;
-  --line: #e1e0dc;
+  --surface-2: #f7f7f7;
+  --ink: #171717;
+  --ink-2: #474747;
+  --muted: #6b6b6b;
+  --line: #e5e5e5;
   --accent: #c2410c;
   --accent-ink: #ffffff;
-  --accent-soft: #fbe8dd;
+  --selected: #f0f0f0;
   --ok: #2e7d5b;
   --ok-soft: #e1f1e9;
   --stale: #8a6400;
   --stale-soft: #f6eccb;
   --error: #b3261e;
   --error-soft: #f9e3e1;
-  --tick-empty: #e4e3df;
+  --tick-empty: #e8e8e8;
   --radius-s: 4px;
   --radius-m: 8px;
   --sans: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, sans-serif;
@@ -25,23 +25,23 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #141414;
-    --surface: #1c1c1d;
-    --surface-2: #222224;
-    --ink: #ececea;
-    --ink-2: #bdbdb8;
-    --muted: #8f8f8b;
-    --line: #2f2f31;
+    --paper: #0a0a0a;
+    --surface: #111111;
+    --surface-2: #171717;
+    --ink: #ededed;
+    --ink-2: #b5b5b5;
+    --muted: #8a8a8a;
+    --line: #262626;
     --accent: #fb8c4c;
     --accent-ink: #1a0d05;
-    --accent-soft: #3a2216;
+    --selected: #1f1f1f;
     --ok: #5cc196;
     --ok-soft: #173126;
     --stale: #e6c14f;
     --stale-soft: #33290f;
     --error: #f08a80;
     --error-soft: #3a1c1a;
-    --tick-empty: #2a2a2c;
+    --tick-empty: #242424;
     color-scheme: dark;
   }
 }
@@ -83,7 +83,7 @@ h2 {
 }
 
 a {
-  color: var(--accent);
+  color: var(--ink);
   text-underline-offset: 0.18em;
 }
 
@@ -96,7 +96,7 @@ code {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
   border-radius: var(--radius-s);
 }
@@ -174,13 +174,20 @@ code {
 }
 
 .masthead nav a[aria-current='page'] {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--ink);
+  background: var(--selected);
 }
 
 /* Page */
 
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
 main {
+  flex: 1;
   padding: 32px 16px 64px;
 }
 
@@ -258,7 +265,7 @@ main {
 .notice {
   padding: 10px 14px;
   border-radius: var(--radius-m);
-  background: var(--accent-soft);
+  background: var(--selected);
   color: var(--ink);
 }
 
@@ -324,7 +331,7 @@ main {
 }
 
 .linklike:hover {
-  color: var(--accent);
+  color: var(--ink);
   text-decoration: underline;
 }
 
@@ -343,9 +350,9 @@ textarea {
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: 0;
-  border-color: var(--accent);
+  border-color: var(--ink);
 }
 
 textarea {
@@ -511,8 +518,8 @@ textarea {
 }
 
 .method-siteconfig {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--selected);
+  color: var(--ink);
   border-color: transparent;
 }
 
@@ -604,7 +611,7 @@ textarea {
 }
 
 .feed-link:hover .feed-name {
-  color: var(--accent);
+  color: var(--ink);
   text-decoration: underline;
 }
 
@@ -697,7 +704,7 @@ textarea {
 
 .tabs button[aria-selected='true'] {
   color: var(--ink);
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--ink);
 }
 
 .table-wrap {
@@ -919,8 +926,8 @@ textarea {
 }
 
 .rules-list li button[aria-current='true'] {
-  color: var(--accent);
-  background: var(--accent-soft);
+  color: var(--ink);
+  background: var(--selected);
   font-weight: 600;
 }
 
@@ -1112,8 +1119,8 @@ textarea {
 }
 
 .prefix-input:focus-within {
-  outline: 2px solid var(--accent);
-  border-color: var(--accent);
+  outline: 2px solid var(--ink);
+  border-color: var(--ink);
 }
 
 .prefix-input input:focus-visible {
@@ -1184,8 +1191,8 @@ textarea {
 }
 
 .candidate:has(input:checked) {
-  border-color: var(--accent);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
 }
 
 .candidate input {
@@ -1425,4 +1432,34 @@ select {
   .drawer[open]::backdrop {
     opacity: 0;
   }
+}
+
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 20px max(16px, calc((100vw - 1180px) / 2));
+  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.site-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+
+.site-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.site-footer a:hover {
+  color: var(--ink);
 }

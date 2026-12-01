@@ -9,6 +9,7 @@ import { FeedDetail } from './pages/FeedDetail.tsx';
 import { Feeds } from './pages/Feeds.tsx';
 import { Rules } from './pages/Rules.tsx';
 import { Tester } from './pages/Tester.tsx';
+import { Footer } from './components/Footer.tsx';
 import { Logo } from './components/Logo.tsx';
 import { Link, usePath } from './router.tsx';
 import { Toaster } from './toast.tsx';
@@ -86,6 +87,7 @@ function App() {
         </nav>
       </header>
       <main id="main">{locked ? <KeyGate onDone={() => setAttempt((n) => n + 1)} /> : <Page path={path} />}</main>
+      <Footer />
       <Toaster />
     </>
   );
