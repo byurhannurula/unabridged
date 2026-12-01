@@ -22,7 +22,9 @@ export const config = {
   dbPath: path.join(dataDir, 'unabridged.db'),
   siteConfigDir: path.resolve(process.env.SITE_CONFIG_DIR ?? path.join(dataDir, 'site-config')),
   customConfigDir: path.resolve(process.env.CUSTOM_CONFIG_DIR ?? path.join(dataDir, 'custom-config')),
-  siteConfigRepo: process.env.SITE_CONFIG_TARBALL ?? 'https://codeload.github.com/fivefilters/ftr-site-config/tar.gz/refs/heads/master',
+  siteConfigRepo:
+    process.env.SITE_CONFIG_TARBALL ??
+    'https://codeload.github.com/fivefilters/ftr-site-config/tar.gz/refs/heads/master',
   siteConfigUpdateHours: int('SITE_CONFIG_UPDATE_HOURS', 24),
   apiKey: process.env.API_KEY ?? '',
   userAgent: process.env.USER_AGENT ?? 'Unabridged/0.1 (self-hosted full-text feed reader)',
@@ -34,7 +36,7 @@ export const config = {
   // FreshRSS gives up on slow feeds, so answer within this budget and finish the rest in the background.
   responseBudgetMs: int('RESPONSE_BUDGET_MS', 12000),
   defaultMaxItems: int('DEFAULT_MAX_ITEMS', 10),
-  maxItemsLimit: int('MAX_ITEMS_LIMIT', 50),
+  maxItemsLimit: int('MAX_ITEMS_LIMIT', 100),
   maxPages: int('MAX_PAGES', 10),
   serveStale: bool('SERVE_STALE', true),
   articleTtlDays: int('ARTICLE_TTL_DAYS', 30),

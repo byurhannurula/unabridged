@@ -10,11 +10,16 @@ export type OutputFeed = {
   siteUrl: string | null;
   description: string | null;
   selfUrl: string;
+  /** Keep the short excerpt in <description>; the full text goes only in <content:encoded>. */
+  summary: boolean;
   items: OutputItem[];
 };
 
 function esc(value: string): string {
-  return value.replace(/[<>&"']/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]!);
+  return value.replace(
+    /[<>&"']/g,
+    (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[c]!,
+  );
 }
 
 function cdata(value: string): string {
@@ -23,7 +28,20 @@ function cdata(value: string): string {
 
 // Strip characters that are illegal in XML 1.0; one stray control byte makes FreshRSS reject the whole feed.
 function clean(value: string): string {
+  // oxlint-disable-next-line no-control-regex -- matching control characters is the point here
   return value.replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '');
+}
+
+const EXCERPT_CHARS = 320;
+
+function excerpt(item: OutputItem): string {
+  const source = item.summary ?? item.fullContent ?? '';
+  const text = source
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length <= EXCERPT_CHARS) return text;
+  return `${text.slice(0, text.lastIndexOf(' ', EXCERPT_CHARS)).trimEnd()}…`;
 }
 
 function rfc822(value: string | null): string | null {
@@ -54,9 +72,11 @@ export function renderRss(feed: OutputFeed): string {
     if (item.author) out.push(`<dc:creator>${esc(clean(item.author))}</dc:creator>`);
     for (const category of item.categories) out.push(`<category>${esc(clean(category))}</category>`);
     for (const e of item.enclosures) {
-      out.push(`<enclosure url="${esc(e.url)}"${e.type ? ` type="${esc(e.type)}"` : ''} length="${esc(e.length ?? '0')}"/>`);
+      out.push(
+        `<enclosure url="${esc(e.url)}"${e.type ? ` type="${esc(e.type)}"` : ''} length="${esc(e.length ?? '0')}"/>`,
+      );
     }
-    out.push(`<description>${cdata(body)}</description>`);
+    out.push(`<description>${cdata(feed.summary ? clean(excerpt(item)) : body)}</description>`);
     out.push(`<content:encoded>${cdata(body)}</content:encoded>`);
     out.push('</item>');
   }
@@ -76,7 +96,7 @@ export function renderJson(feed: OutputFeed): string {
       url: item.url,
       title: item.title,
       content_html: item.fullContent ?? item.content ?? item.summary ?? '',
-      summary: item.summary,
+      summary: feed.summary ? excerpt(item) : item.summary,
       date_published: item.published ? new Date(item.published).toISOString() : undefined,
       authors: item.author ? [{ name: item.author }] : undefined,
       tags: item.categories,

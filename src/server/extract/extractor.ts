@@ -4,7 +4,16 @@ import { httpGet, HttpError } from '../http.ts';
 import type { SiteConfig } from '../siteconfig/parse.ts';
 import { resolveConfig } from '../siteconfig/store.ts';
 import { cleanFragment, fixLazyImages } from './clean.ts';
-import { normalize, parseDocument, removeNode, selectNodes, selectString, textLength, wordCount, type Doc } from './dom.ts';
+import {
+  normalize,
+  parseDocument,
+  removeNode,
+  selectNodes,
+  selectString,
+  textLength,
+  wordCount,
+  type Doc,
+} from './dom.ts';
 
 export type ExtractMethod = 'siteconfig' | 'readability' | 'jsonld' | 'feed' | 'none';
 
@@ -74,7 +83,8 @@ function bodyByConfig(doc: Doc, rules: SiteConfig): Element | null {
     if (!nodes.length) continue;
     const container = doc.createElement('div');
     for (const node of nodes) container.appendChild(node);
-    if (normalize(container.textContent ?? '').length > 0 || container.querySelector('img, video, iframe')) return container;
+    if (normalize(container.textContent ?? '').length > 0 || container.querySelector('img, video, iframe'))
+      return container;
   }
   return null;
 }
@@ -111,8 +121,12 @@ function jsonLd(doc: Doc): JsonLdArticle {
         found.headline ??= typeof item.headline === 'string' ? item.headline : null;
         found.published ??= typeof item.datePublished === 'string' ? item.datePublished : null;
         const author = Array.isArray(item.author) ? item.author[0] : item.author;
-        found.author ??= typeof author === 'string' ? author : ((author as Record<string, unknown> | undefined)?.name as string) ?? null;
-        if (typeof item.articleBody === 'string' && item.articleBody.length > (found.body?.length ?? 0)) found.body = item.articleBody;
+        found.author ??=
+          typeof author === 'string'
+            ? author
+            : (((author as Record<string, unknown> | undefined)?.name as string) ?? null);
+        if (typeof item.articleBody === 'string' && item.articleBody.length > (found.body?.length ?? 0))
+          found.body = item.articleBody;
       }
     } catch {
       continue;
@@ -178,7 +192,7 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
   };
   const feedText = textLength(input.feedContent);
 
-  const useFeedFallback = (reason: string) => {
+  const fallBackToFeed = (reason: string) => {
     if (input.feedContent && feedText > 0) {
       result.content = input.feedContent;
       result.method = 'feed';
@@ -219,7 +233,8 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
     let doc = parseDocument(html);
 
     if (rules?.singlePageLink.length) {
-      const condition = rules.ifPageContains.length === 0 || rules.ifPageContains.some((x) => selectNodes(x, doc).length > 0);
+      const condition =
+        rules.ifPageContains.length === 0 || rules.ifPageContains.some((x) => selectNodes(x, doc).length > 0);
       const single = condition ? linkFrom(doc, rules.singlePageLink, url) : null;
       if (single && single !== url) {
         try {
@@ -235,9 +250,15 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
     }
 
     const ld = rules?.skipJsonLd ? null : jsonLd(doc);
-    result.title = (rules && firstString(rules.title, doc)) ?? ld?.headline ?? metaContent(doc, ['og:title', 'twitter:title']) ?? (normalize(doc.title ?? '') || null);
-    result.author = (rules && firstString(rules.author, doc)) ?? ld?.author ?? metaContent(doc, ['author', 'article:author']);
-    result.published = (rules && firstString(rules.date, doc)) ?? ld?.published ?? metaContent(doc, ['article:published_time', 'date']);
+    result.title =
+      (rules && firstString(rules.title, doc)) ??
+      ld?.headline ??
+      metaContent(doc, ['og:title', 'twitter:title']) ??
+      (normalize(doc.title ?? '') || null);
+    result.author =
+      (rules && firstString(rules.author, doc)) ?? ld?.author ?? metaContent(doc, ['author', 'article:author']);
+    result.published =
+      (rules && firstString(rules.date, doc)) ?? ld?.published ?? metaContent(doc, ['article:published_time', 'date']);
 
     let body: string | null = null;
     let docSpent = false;
@@ -309,7 +330,7 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
       const extractedText = textLength(cleaned);
       // A much shorter extraction than the feed body usually means the wrong block matched.
       if (feedText > MIN_TEXT && extractedText < feedText * 0.6) {
-        useFeedFallback(`extracted ${extractedText} chars, feed has ${feedText}`);
+        fallBackToFeed(`extracted ${extractedText} chars, feed has ${feedText}`);
       } else if (extractedText > 0) {
         result.content = cleaned;
       } else {
@@ -320,13 +341,13 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
     if (!result.content) {
       result.method = 'none';
       result.error = 'No article content found';
-      useFeedFallback('extraction found nothing');
+      fallBackToFeed('extraction found nothing');
     }
   } catch (error) {
     result.error = error instanceof Error ? error.message : String(error);
     result.httpStatus = error instanceof HttpError ? error.status : result.httpStatus;
     steps.push(`Error: ${result.error}`);
-    useFeedFallback('page fetch failed');
+    fallBackToFeed('page fetch failed');
   }
 
   result.wordCount = wordCount(result.content);

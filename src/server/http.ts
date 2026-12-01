@@ -69,13 +69,15 @@ function decode(bytes: Uint8Array, contentType: string): string {
 
 async function readLimited(response: Response): Promise<Uint8Array> {
   const declared = Number(response.headers.get('content-length') ?? 0);
-  if (declared > config.maxResponseBytes) throw new HttpError(`Response too large (${declared} bytes)`, response.status);
+  if (declared > config.maxResponseBytes)
+    throw new HttpError(`Response too large (${declared} bytes)`, response.status);
   if (!response.body) return new Uint8Array();
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.byteLength;
-    if (size > config.maxResponseBytes) throw new HttpError(`Response too large (over ${config.maxResponseBytes} bytes)`, response.status);
+    if (size > config.maxResponseBytes)
+      throw new HttpError(`Response too large (over ${config.maxResponseBytes} bytes)`, response.status);
     chunks.push(chunk);
   }
   const out = new Uint8Array(size);
@@ -113,14 +115,28 @@ async function attempt(url: string, options: FetchOptions): Promise<FetchResult>
   }
   const contentType = response.headers.get('content-type') ?? '';
   if (response.status === 304) {
-    return { url: response.url || url, status: 304, headers: response.headers, body: '', contentType, notModified: true };
+    return {
+      url: response.url || url,
+      status: 304,
+      headers: response.headers,
+      body: '',
+      contentType,
+      notModified: true,
+    };
   }
   if (!response.ok) {
     await response.body?.cancel();
     throw new HttpError(`HTTP ${response.status} ${response.statusText}`.trim(), response.status, response.headers);
   }
   const bytes = await readLimited(response);
-  return { url: response.url || url, status: response.status, headers: response.headers, body: decode(bytes, contentType), contentType, notModified: false };
+  return {
+    url: response.url || url,
+    status: response.status,
+    headers: response.headers,
+    body: decode(bytes, contentType),
+    contentType,
+    notModified: false,
+  };
 }
 
 function lowerKeys(record: Record<string, string>): Record<string, string> {

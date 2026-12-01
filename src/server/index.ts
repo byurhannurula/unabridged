@@ -17,7 +17,10 @@ app.route('/', compat);
 
 if (fs.existsSync(config.webDir)) {
   const root = path.relative(process.cwd(), config.webDir) || '.';
-  app.use('/assets/*', serveStatic({ root, onFound: (_p, c) => c.header('cache-control', 'public, max-age=31536000, immutable') }));
+  app.use(
+    '/assets/*',
+    serveStatic({ root, onFound: (_p, c) => c.header('cache-control', 'public, max-age=31536000, immutable') }),
+  );
   app.use('/favicon.svg', serveStatic({ root }));
   // Client-side routes all serve the SPA shell.
   app.get('*', serveStatic({ root, path: 'index.html' }));

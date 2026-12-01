@@ -1,8 +1,31 @@
 import { parseDocument, type Doc } from './dom.ts';
 
-const REMOVE_TAGS = ['script', 'style', 'link', 'meta', 'form', 'input', 'button', 'select', 'textarea', 'object', 'embed', 'template', 'dialog'];
-const EMBED_HOSTS = /^(?:www\.)?(?:youtube(?:-nocookie)?\.com|player\.vimeo\.com|w\.soundcloud\.com|open\.spotify\.com|bandcamp\.com|peertube\.[a-z.]+)$/i;
-const LAZY_ATTRS = ['data-src', 'data-lazy-src', 'data-original', 'data-orig-file', 'data-url', 'data-hi-res-src', 'data-full-src'];
+const REMOVE_TAGS = [
+  'script',
+  'style',
+  'link',
+  'meta',
+  'form',
+  'input',
+  'button',
+  'select',
+  'textarea',
+  'object',
+  'embed',
+  'template',
+  'dialog',
+];
+const EMBED_HOSTS =
+  /^(?:www\.)?(?:youtube(?:-nocookie)?\.com|player\.vimeo\.com|w\.soundcloud\.com|open\.spotify\.com|bandcamp\.com|peertube\.[a-z.]+)$/i;
+const LAZY_ATTRS = [
+  'data-src',
+  'data-lazy-src',
+  'data-original',
+  'data-orig-file',
+  'data-url',
+  'data-hi-res-src',
+  'data-full-src',
+];
 
 function absolute(value: string, base: string): string {
   try {
@@ -95,7 +118,8 @@ export function cleanFragment(container: Element, baseUrl: string): void {
       const value = el.getAttribute(name);
       if (value === null) continue;
       if (/^\s*javascript:/i.test(value)) el.removeAttribute(name);
-      else if (!value.startsWith('#') && !value.startsWith('data:') && !value.startsWith('mailto:')) el.setAttribute(name, absolute(value, baseUrl));
+      else if (!value.startsWith('#') && !value.startsWith('data:') && !value.startsWith('mailto:'))
+        el.setAttribute(name, absolute(value, baseUrl));
     }
     const srcset = el.getAttribute('srcset');
     if (srcset) el.setAttribute('srcset', absoluteSrcset(srcset, baseUrl));
@@ -103,8 +127,9 @@ export function cleanFragment(container: Element, baseUrl: string): void {
   }
 
   // Remove empty wrappers left behind after stripping, but never media-bearing ones.
-  for (const el of Array.from(container.querySelectorAll('div, span, section, p, figure, aside')).reverse()) {
-    if (!el.textContent?.trim() && !el.querySelector('img, video, audio, iframe, picture, svg, table, hr, br')) el.remove();
+  for (const el of Array.from(container.querySelectorAll('div, span, section, p, figure, aside')).toReversed()) {
+    if (!el.textContent?.trim() && !el.querySelector('img, video, audio, iframe, picture, svg, table, hr, br'))
+      el.remove();
   }
 }
 

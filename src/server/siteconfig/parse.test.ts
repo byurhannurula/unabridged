@@ -34,5 +34,10 @@ test('custom rules come first when merged', () => {
 });
 
 test('looks up the host, then wildcard parents', () => {
-  assert.deepEqual(candidateFiles('www.news.example.co.uk'), ['news.example.co.uk.txt', '.example.co.uk.txt', '.co.uk.txt', '.uk.txt']);
+  assert.deepEqual(candidateFiles('www.news.example.co.uk'), [
+    'news.example.co.uk.txt',
+    '.example.co.uk.txt',
+    '.co.uk.txt',
+    '.uk.txt',
+  ]);
 });

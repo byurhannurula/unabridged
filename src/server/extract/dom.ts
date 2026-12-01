@@ -56,7 +56,8 @@ export function removeNode(node: XNode): void {
 
 export function textLength(html: string | null | undefined): number {
   if (!html) return 0;
-  return normalize(html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' ')).length;
+  return normalize(html.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]+>/g, ' '))
+    .length;
 }
 
 export function wordCount(html: string | null | undefined): number {

@@ -79,7 +79,7 @@ export function listConfigs(source: Source, query = ''): string[] {
     return fs
       .readdirSync(dirFor(source))
       .filter((f) => f.endsWith('.txt') && (!q || f.includes(q)))
-      .sort();
+      .toSorted();
   } catch {
     return [];
   }
@@ -114,7 +114,11 @@ function* untar(buffer: Buffer): Generator<{ name: string; data: Buffer }> {
   while (offset + 512 <= buffer.length) {
     const header = buffer.subarray(offset, offset + 512);
     if (header.every((b) => b === 0)) break;
-    const field = (start: number, length: number) => header.subarray(start, start + length).toString('utf8').replace(/\0.*$/s, '');
+    const field = (start: number, length: number) =>
+      header
+        .subarray(start, start + length)
+        .toString('utf8')
+        .replace(/\0.*$/s, '');
     const size = Number.parseInt(field(124, 12).trim() || '0', 8);
     const type = String.fromCharCode(header[156] || 48);
     const prefix = field(345, 155);

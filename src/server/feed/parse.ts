@@ -131,7 +131,7 @@ function rssItem(item: Record<string, Node>, base: string): FeedItem {
   const guidNode = item.guid;
   const guid = text(guidNode);
   const permalink = attr(guidNode, 'isPermaLink') !== 'false' && guid?.startsWith('http') ? guid : null;
-  const url = resolve(link ?? permalink ?? item['@_rdf:about'] as string ?? null, base) ?? '';
+  const url = resolve(link ?? permalink ?? (item['@_rdf:about'] as string) ?? null, base) ?? '';
   return {
     guid: guid ?? url,
     url,
@@ -140,7 +140,9 @@ function rssItem(item: Record<string, Node>, base: string): FeedItem {
     author: text(item['dc:creator']) ?? text(item.author) ?? null,
     summary: text(item.description),
     content: text(item['content:encoded']),
-    categories: list(item.category).map(text).filter((c): c is string => Boolean(c)),
+    categories: list(item.category)
+      .map(text)
+      .filter((c): c is string => Boolean(c)),
     enclosures: list(item.enclosure)
       .map((e) => ({ url: resolve(attr(e, 'url'), base) ?? '', type: attr(e, 'type'), length: attr(e, 'length') }))
       .filter((e) => e.url),

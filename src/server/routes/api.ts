@@ -1,6 +1,5 @@
 import { Hono } from 'hono';
-import { config } from '../config.ts';
-import { db, type ArticleRow, type FeedRow, type FetchRow } from '../db.ts';
+import { db, type FeedRow, type FetchRow } from '../db.ts';
 import { extractArticle } from '../extract/extractor.ts';
 import { parseSiteConfig } from '../siteconfig/parse.ts';
 import {
@@ -12,18 +11,25 @@ import {
   updateSiteConfigs,
   writeCustomConfig,
 } from '../siteconfig/store.ts';
-import { buildFullTextFeed, extractAndStore, normalizeFeedUrl, parseOptions, type FeedOptions } from '../service/feeds.ts';
+import { keyMatches } from '../auth.ts';
+import { extractAndStore } from '../service/articles.ts';
+import { buildFullTextFeed } from '../service/feeds.ts';
+import { normalizeUrl, parseOptions, RequestError, storedOptions, type FeedOptions } from '../service/options.ts';
+import { failedArticleUrls, getArticle } from '../store/articles.ts';
+import { getFeed, setFeedOptions } from '../store/feeds.ts';
 
 export const api = new Hono();
 
 const startedAt = Date.now();
 
 api.use('*', async (c, next) => {
-  if (config.apiKey && c.req.header('x-api-key') !== config.apiKey) return c.json({ error: 'Invalid API key' }, 401);
+  if (!keyMatches(c.req.header('x-api-key'))) return c.json({ error: 'Invalid API key' }, 401);
   await next();
 });
 
-api.onError((error, c) => c.json({ error: error.message }, 400));
+api.onError((error, c) =>
+  c.json({ error: error.message }, error instanceof RequestError ? (error.status as 400) : 500),
+);
 
 type FeedSummary = Omit<FeedRow, 'snapshot' | 'etag' | 'last_modified' | 'options'> & {
   options: FeedOptions;
@@ -41,8 +47,8 @@ function summarize(row: FeedRow): FeedSummary {
     .get(row.id) as { ok: number | null; failed: number | null };
   return {
     ...rest,
-    options: JSON.parse(row.options),
-    recent: recent.reverse(),
+    options: storedOptions(row.options),
+    recent: recent.toReversed(),
     articles: { ok: counts.ok ?? 0, failed: counts.failed ?? 0 },
   };
 }
@@ -50,12 +56,20 @@ function summarize(row: FeedRow): FeedSummary {
 api.get('/stats', (c) => {
   const dayAgo = Date.now() - 86_400_000;
   const fetches = db
-    .prepare(`SELECT COUNT(*) AS total, SUM(status IN ('ok','not_modified')) AS ok, SUM(status = 'stale') AS stale, SUM(status = 'error') AS error FROM fetches WHERE started_at > ?`)
+    .prepare(
+      `SELECT COUNT(*) AS total, SUM(status IN ('ok','not_modified')) AS ok, SUM(status = 'stale') AS stale, SUM(status = 'error') AS error FROM fetches WHERE started_at > ?`,
+    )
     .get(dayAgo) as Record<string, number | null>;
   const articles = db
-    .prepare(`SELECT COUNT(*) AS total, SUM(status = 'ok') AS ok, SUM(status = 'failed') AS failed, SUM(method = 'siteconfig') AS siteconfig, SUM(method = 'readability') AS readability, SUM(method = 'feed') AS feed FROM articles WHERE fetched_at > ?`)
+    .prepare(
+      `SELECT COUNT(*) AS total, SUM(status = 'ok') AS ok, SUM(status = 'failed') AS failed, SUM(method = 'siteconfig') AS siteconfig, SUM(method = 'readability') AS readability, SUM(method = 'feed') AS feed FROM articles WHERE fetched_at > ?`,
+    )
     .get(dayAgo) as Record<string, number | null>;
-  const feeds = db.prepare(`SELECT COUNT(*) AS total, SUM(last_status = 'ok') AS ok, SUM(last_status = 'stale') AS stale, SUM(last_status = 'error') AS error FROM feeds`).get() as Record<string, number | null>;
+  const feeds = db
+    .prepare(
+      `SELECT COUNT(*) AS total, SUM(last_status = 'ok') AS ok, SUM(last_status = 'stale') AS stale, SUM(last_status = 'error') AS error FROM feeds`,
+    )
+    .get() as Record<string, number | null>;
   const memory = process.memoryUsage();
   return c.json({
     feeds,
@@ -74,23 +88,36 @@ api.get('/feeds', (c) => {
 });
 
 api.post('/feeds', async (c) => {
-  const body = (await c.req.json()) as { url: string; max?: number; links?: string; exclude?: boolean };
-  const options = parseOptions({ max: String(body.max ?? ''), links: body.links, exc: body.exclude ? '1' : '' });
-  const url = normalizeFeedUrl(body.url);
+  const body = (await c.req.json()) as {
+    url: string;
+    max?: number;
+    links?: string;
+    exclude?: boolean;
+    summary?: boolean;
+  };
+  const options = parseOptions({
+    max: String(body.max ?? ''),
+    links: body.links,
+    exc: body.exclude ? '1' : '',
+    summary: body.summary ? '1' : '',
+  });
+  const url = normalizeUrl(body.url);
   await buildFullTextFeed(url, options, url, 'manual');
   const row = db.prepare('SELECT * FROM feeds WHERE url = ?').get(url) as FeedRow;
-  db.prepare('UPDATE feeds SET options = ? WHERE id = ?').run(JSON.stringify(options), row.id);
+  setFeedOptions(row.id, options);
   return c.json(summarize({ ...row, options: JSON.stringify(options) }));
 });
 
 function feedById(id: string): FeedRow | undefined {
-  return db.prepare('SELECT * FROM feeds WHERE id = ?').get(Number(id)) as FeedRow | undefined;
+  return getFeed(Number(id));
 }
 
 api.get('/feeds/:id', (c) => {
   const row = feedById(c.req.param('id'));
   if (!row) return c.json({ error: 'Feed not found' }, 404);
-  const fetches = db.prepare('SELECT * FROM fetches WHERE feed_id = ? ORDER BY started_at DESC LIMIT 100').all(row.id) as FetchRow[];
+  const fetches = db
+    .prepare('SELECT * FROM fetches WHERE feed_id = ? ORDER BY started_at DESC LIMIT 100')
+    .all(row.id) as FetchRow[];
   const articles = db
     .prepare(
       `SELECT url, title, author, published, method, rule_file, status, error, http_status, word_count, pages, fetched_at, duration_ms, attempts, next_retry_at
@@ -103,15 +130,14 @@ api.get('/feeds/:id', (c) => {
 api.post('/feeds/:id/refresh', async (c) => {
   const row = feedById(c.req.param('id'));
   if (!row) return c.json({ error: 'Feed not found' }, 404);
-  const output = await buildFullTextFeed(row.url, JSON.parse(row.options) as FeedOptions, row.url, 'manual');
+  const output = await buildFullTextFeed(row.url, storedOptions(row.options), row.url, 'manual');
   return c.json({ items: output.items.length });
 });
 
 api.post('/feeds/:id/retry-failed', async (c) => {
   const row = feedById(c.req.param('id'));
   if (!row) return c.json({ error: 'Feed not found' }, 404);
-  const failed = db.prepare(`SELECT url FROM articles WHERE feed_id = ? AND status = 'failed'`).all(row.id) as { url: string }[];
-  const results = await Promise.all(failed.map((a) => extractAndStore(a.url, row.id, null)));
+  const results = await Promise.all(failedArticleUrls(row.id).map((url) => extractAndStore({ url, feedId: row.id })));
   return c.json({ retried: results.length, ok: results.filter((r) => r.status === 'ok').length });
 });
 
@@ -131,21 +157,20 @@ api.get('/fetches', (c) => {
 });
 
 api.get('/article', (c) => {
-  const url = c.req.query('url');
-  const row = db.prepare('SELECT * FROM articles WHERE url = ?').get(url ?? '') as ArticleRow | undefined;
+  const row = getArticle(c.req.query('url') ?? '');
   if (!row) return c.json({ error: 'Article not found' }, 404);
   return c.json(row);
 });
 
 api.post('/article/retry', async (c) => {
   const { url } = (await c.req.json()) as { url: string };
-  const existing = db.prepare('SELECT feed_id FROM articles WHERE url = ?').get(url) as { feed_id: number | null } | undefined;
-  return c.json(await extractAndStore(url, existing?.feed_id ?? null, null));
+  const existing = getArticle(url);
+  return c.json(await extractAndStore({ url, feedId: existing?.feed_id ?? null, feedTitle: existing?.title ?? null }));
 });
 
 api.post('/extract', async (c) => {
   const body = (await c.req.json()) as { url: string; rules?: string };
-  const url = normalizeFeedUrl(body.url);
+  const url = normalizeUrl(body.url);
   const ruleOverride = body.rules?.trim() ? parseSiteConfig(body.rules) : undefined;
   return c.json(await extractArticle({ url, ruleOverride }));
 });
@@ -159,7 +184,7 @@ api.get('/rules', (c) => {
 
 api.get('/rules/match', (c) => {
   const url = c.req.query('url') ?? '';
-  const resolved = resolveConfig(normalizeFeedUrl(url));
+  const resolved = resolveConfig(normalizeUrl(url));
   return c.json({ files: resolved?.files ?? [] });
 });
 

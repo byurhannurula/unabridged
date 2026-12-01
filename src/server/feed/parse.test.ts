@@ -32,8 +32,50 @@ test('output is valid XML without control characters', () => {
     siteUrl: null,
     description: null,
     selfUrl: 'http://x/',
-    items: [{ guid: 'g', url: 'https://ex.com/a', title: 'bad\u0001title', published: null, author: null, summary: null, content: 'x ]]> y', categories: [], enclosures: [], fullContent: null, extraction: 'feed' }],
+    summary: false,
+    items: [
+      {
+        guid: 'g',
+        url: 'https://ex.com/a',
+        title: 'bad\u0001title',
+        published: null,
+        author: null,
+        summary: null,
+        content: 'x ]]> y',
+        categories: [],
+        enclosures: [],
+        fullContent: null,
+        extraction: 'feed',
+      },
+    ],
   });
   assert.ok(!xml.includes('\u0001'));
   assert.ok(xml.includes(']]]]><![CDATA[>'));
+});
+
+test('summary mode keeps a short excerpt in the description', () => {
+  const xml = renderRss({
+    title: 'T',
+    siteUrl: null,
+    description: null,
+    selfUrl: 'http://x/',
+    summary: true,
+    items: [
+      {
+        guid: 'g',
+        url: 'https://ex.com/a',
+        title: 'A',
+        published: null,
+        author: null,
+        summary: '<p>Short teaser &amp; more</p>',
+        content: null,
+        categories: [],
+        enclosures: [],
+        fullContent: '<p>The whole article.</p>',
+        extraction: 'readability',
+      },
+    ],
+  });
+  assert.match(xml, /<description><!\[CDATA\[Short teaser &amp; more\]\]><\/description>/);
+  assert.match(xml, /<content:encoded><!\[CDATA\[<p>The whole article.<\/p>\]\]><\/content:encoded>/);
 });
