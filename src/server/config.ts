@@ -41,6 +41,8 @@ export const config = {
   defaultMaxItems: int('DEFAULT_MAX_ITEMS', 10),
   maxItemsLimit: int('MAX_ITEMS_LIMIT', 100),
   maxPages: int('MAX_PAGES', 10),
+  /** Feed items with at least this many words already carry the article; their pages are not fetched. 0 always fetches. */
+  feedFullTextWords: int('FEED_FULL_TEXT_WORDS', 300),
   serveStale: bool('SERVE_STALE', true),
   articleTtlDays: int('ARTICLE_TTL_DAYS', 30),
   logRetentionDays: int('LOG_RETENTION_DAYS', 30),

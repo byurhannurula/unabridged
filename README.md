@@ -105,21 +105,22 @@ Set these in `.env` (see `.env.example`) or as environment variables.
 
 App settings:
 
-| Variable                                  | Default                    | Purpose                                                                                                                    |
-| ----------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `PUBLIC_URL`                              | browser address            | Base of every feed address in the UI, like `https://fulltext.example.com`. Set it, so a domain or port change is one edit. |
-| `API_KEY`                                 | empty                      | When set, feed URLs need `?key=…` and the dashboard asks for the key.                                                      |
-| `PORT`                                    | `8080`                     | Port to listen on.                                                                                                         |
-| `PUID` / `PGID`                           | `1000` / `1000`            | Owner of the data folder. The app runs as this user.                                                                       |
-| `DATA_DIR`                                | `./data`                   | Database, site rules and custom rules. Mount it as a volume.                                                               |
-| `USER_AGENT`                              | `Unabridged/<version> (…)` | User agent for every request. Per site, use `http_header(user-agent): …` in a custom rule.                                 |
-| `RESPONSE_BUDGET_MS`                      | `12000`                    | Answer the reader after this time; slower articles finish in the background.                                               |
-| `PER_HOST_DELAY_MS`                       | `1000`                     | Minimum time between two requests to one site.                                                                             |
-| `CONCURRENCY`                             | `4`                        | Page fetches at the same time, across all sites.                                                                           |
-| `DEFAULT_MAX_ITEMS` / `MAX_ITEMS_LIMIT`   | `10` / `100`               | Items per feed, and the highest value allowed.                                                                             |
-| `SERVE_STALE`                             | `true`                     | Serve the last good copy when a source feed fails.                                                                         |
-| `SITE_CONFIG_UPDATE_HOURS`                | `24`                       | How often to download the standard rules. `0` turns updates off.                                                           |
-| `ARTICLE_TTL_DAYS` / `LOG_RETENTION_DAYS` | `30` / `30`                | How long to keep cached articles and fetch history.                                                                        |
+| Variable                                  | Default                    | Purpose                                                                                                                       |
+| ----------------------------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_URL`                              | browser address            | Base of every feed address in the UI, like `https://fulltext.example.com`. Set it, so a domain or port change is one edit.    |
+| `API_KEY`                                 | empty                      | When set, feed URLs need `?key=…` and the dashboard asks for the key.                                                         |
+| `PORT`                                    | `8080`                     | Port to listen on.                                                                                                            |
+| `PUID` / `PGID`                           | `1000` / `1000`            | Owner of the data folder. The app runs as this user.                                                                          |
+| `DATA_DIR`                                | `./data`                   | Database, site rules and custom rules. Mount it as a volume.                                                                  |
+| `USER_AGENT`                              | `Unabridged/<version> (…)` | User agent for every request. Per site, use `http_header(user-agent): …` in a custom rule.                                    |
+| `RESPONSE_BUDGET_MS`                      | `12000`                    | Answer the reader after this time; slower articles finish in the background.                                                  |
+| `PER_HOST_DELAY_MS`                       | `1000`                     | Minimum time between two requests to one site.                                                                                |
+| `CONCURRENCY`                             | `4`                        | Page fetches at the same time, across all sites.                                                                              |
+| `DEFAULT_MAX_ITEMS` / `MAX_ITEMS_LIMIT`   | `10` / `100`               | Items per feed, and the highest value allowed.                                                                                |
+| `FEED_FULL_TEXT_WORDS`                    | `300`                      | Items whose feed text has at least this many words are used as they are, and their pages are not fetched. `0` always fetches. |
+| `SERVE_STALE`                             | `true`                     | Serve the last good copy when a source feed fails.                                                                            |
+| `SITE_CONFIG_UPDATE_HOURS`                | `24`                       | How often to download the standard rules. `0` turns updates off.                                                              |
+| `ARTICLE_TTL_DAYS` / `LOG_RETENTION_DAYS` | `30` / `30`                | How long to keep cached articles and fetch history.                                                                           |
 
 ## Feed addresses
 
