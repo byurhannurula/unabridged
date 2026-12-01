@@ -1,5 +1,5 @@
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { api, useResource, type FeedOptions, type FeedSummary, type ImportResult } from '../api.ts';
+import { api, useResource, type Candidate, type FeedOptions, type FeedSummary, type ImportResult } from '../api.ts';
 import { FeedOptionsFields } from '../components/FeedOptionsFields.tsx';
 import { PublicUrlNotice } from '../components/PublicUrlNotice.tsx';
 import { CopyButton, Drawer, Empty, Notice, RelTime, Ribbon, StatusBadge } from '../components/ui.tsx';
@@ -166,7 +166,47 @@ export function Feeds() {
   );
 }
 
-const DEFAULT_OPTIONS: FeedOptions = { max: 10, links: 'preserve', exclude: false, summary: false };
+const DEFAULT_OPTIONS: FeedOptions = {
+  max: 10,
+  links: 'preserve',
+  exclude: false,
+  summary: false,
+  filters: { include: [], exclude: [], maxAgeDays: null },
+};
+
+function CandidateList({
+  candidates,
+  chosen,
+  onChoose,
+}: {
+  candidates: Candidate[];
+  chosen: string | null;
+  onChoose: (candidate: Candidate) => void;
+}) {
+  return (
+    <fieldset className="candidates">
+      <legend className="field-label">Choose what to follow</legend>
+      {candidates.map((c) => (
+        <label key={`${c.kind}:${c.url}`} className={c.error ? 'candidate candidate-failed' : 'candidate'}>
+          <input
+            type="radio"
+            name="candidate"
+            checked={chosen === c.url}
+            disabled={Boolean(c.error)}
+            onChange={() => onChoose(c)}
+          />
+          <span>
+            <strong>{c.label}</strong>
+            {c.title && `: ${c.title}`}
+            {c.items !== null && c.kind !== 'page' && <span className="muted"> ({c.items} items now)</span>}
+            {c.error && <span className="text-error"> {c.error}</span>}
+          </span>
+          <span className="candidate-url">{c.url}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
 function AddFeed({
   open,
@@ -177,47 +217,96 @@ function AddFeed({
   onClose: () => void;
   onAdded: (feed: FeedSummary) => void;
 }) {
-  const [url, setUrl] = useState('');
+  const [input, setInput] = useState('');
+  const [candidates, setCandidates] = useState<Candidate[] | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [options, setOptions] = useState(DEFAULT_OPTIONS);
   const action = useAction();
 
-  const submit = (event: FormEvent) => {
+  const reset = () => {
+    setInput('');
+    setCandidates(null);
+    setChosen(null);
+    setName('');
+    setOptions(DEFAULT_OPTIONS);
+  };
+
+  const choose = (candidate: Candidate) => {
+    setChosen(candidate.url);
+    if (candidate.title && !name) setName(candidate.title);
+  };
+
+  const find = (event: FormEvent) => {
     event.preventDefault();
-    void action.run('add', async () => {
-      const feed = await api<FeedSummary>('/feeds', { method: 'POST', json: { url: url.trim(), name, ...options } });
-      onClose();
-      setUrl('');
-      setName('');
-      onAdded(feed);
+    void action.run('find', async () => {
+      const found = await api<Candidate[]>('/feeds/resolve', { method: 'POST', json: { url: input.trim() } });
+      setCandidates(found);
+      const first = found.find((c) => !c.error);
+      setChosen(first?.url ?? null);
+      if (first?.title) setName(first.title);
+      if (!first) return;
+      return found.filter((c) => !c.error).length > 1 ? 'Found more than one source. Pick one.' : undefined;
     });
   };
 
+  const add = () =>
+    action.run('add', async () => {
+      if (!chosen) return;
+      const feed = await api<FeedSummary>('/feeds', { method: 'POST', json: { url: chosen, name, ...options } });
+      onClose();
+      reset();
+      onAdded(feed);
+    });
+
   return (
     <Drawer open={open} onClose={onClose} title="Add feed">
-      <form className="form" onSubmit={submit}>
+      <form className="form" onSubmit={find}>
         <label className="field">
-          <span className="field-label">Feed or web page address</span>
-          <input
-            type="url"
-            required
-            placeholder="https://example.com/feed.xml"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-          />
+          <span className="field-label">Site, feed, YouTube channel or GitHub repo</span>
+          <div className="copy-row">
+            <input
+              type="url"
+              required
+              placeholder="https://www.youtube.com/@channel"
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                setCandidates(null);
+              }}
+            />
+            <button type="submit" className="button" disabled={action.busy !== null || !input.trim()}>
+              {action.busy === 'find' ? 'Looking…' : 'Find feeds'}
+            </button>
+          </div>
         </label>
-        <label className="field">
-          <span className="field-label">Name (optional)</span>
-          <input placeholder="Uses the feed’s own title" value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <FeedOptionsFields value={options} onChange={setOptions} />
-        <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
+      </form>
+
+      {candidates && (
+        <div className="form">
+          <CandidateList candidates={candidates} chosen={chosen} onChoose={choose} />
+          <label className="field">
+            <span className="field-label">Name</span>
+            <input placeholder="Uses the feed’s own title" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <FeedOptionsFields value={options} onChange={setOptions} />
+        </div>
+      )}
+
+      <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
+
+      {candidates && (
         <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={action.busy !== null || !url.trim()}>
-            {action.busy ? 'Fetching feed…' : 'Add and fetch'}
+          <button
+            type="button"
+            className="button button-primary"
+            disabled={action.busy !== null || !chosen}
+            onClick={add}
+          >
+            {action.busy === 'add' ? 'Fetching feed…' : 'Add and fetch'}
           </button>
         </div>
-      </form>
+      )}
     </Drawer>
   );
 }

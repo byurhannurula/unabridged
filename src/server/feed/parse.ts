@@ -10,10 +10,14 @@ export type FeedItem = {
   content: string | null;
   categories: string[];
   enclosures: { url: string; type: string | null; length: string | null }[];
+  /** Media RSS fields, set by YouTube, Mastodon and podcast feeds. */
+  media?: FeedMedia;
 };
 
+export type FeedMedia = { videoId: string | null; thumbnail: string | null; description: string | null };
+
 export type ParsedFeed = {
-  format: 'rss' | 'atom' | 'rdf';
+  format: 'rss' | 'atom' | 'rdf' | 'json';
   title: string;
   siteUrl: string | null;
   description: string | null;
@@ -78,6 +82,7 @@ function atomLink(links: Node, base: string | null): string | null {
 export class FeedParseError extends Error {}
 
 export function parseFeed(xml: string, feedUrl: string): ParsedFeed {
+  if (xml.trimStart().startsWith('{')) return parseJsonFeed(xml, feedUrl);
   let doc: Record<string, Node>;
   try {
     doc = parser.parse(xml) as Record<string, Node>;
@@ -123,7 +128,73 @@ export function parseFeed(xml: string, feedUrl: string): ParsedFeed {
     };
   }
 
-  throw new FeedParseError('Not an RSS, Atom or RDF feed');
+  throw new FeedParseError('Not an RSS, Atom, RDF or JSON feed');
+}
+
+type JsonFeedItem = {
+  id?: string | number;
+  url?: string;
+  external_url?: string;
+  title?: string;
+  content_html?: string;
+  content_text?: string;
+  summary?: string;
+  date_published?: string;
+  authors?: { name?: string }[];
+  author?: { name?: string };
+  tags?: string[];
+  image?: string;
+};
+
+/** JSON Feed 1.x: https://www.jsonfeed.org/version/1.1/ */
+function parseJsonFeed(json: string, feedUrl: string): ParsedFeed {
+  let doc: { version?: string; title?: string; home_page_url?: string; description?: string; items?: JsonFeedItem[] };
+  try {
+    doc = JSON.parse(json);
+  } catch (error) {
+    throw new FeedParseError(`Invalid JSON: ${(error as Error).message}`);
+  }
+  if (!doc.version?.includes('jsonfeed.org')) throw new FeedParseError('Not a JSON Feed');
+  const base = doc.home_page_url ?? feedUrl;
+  return {
+    format: 'json',
+    title: doc.title ?? feedUrl,
+    siteUrl: resolve(doc.home_page_url ?? null, feedUrl),
+    description: doc.description ?? null,
+    items: (doc.items ?? []).map((item) => {
+      const url = resolve(item.url ?? item.external_url ?? null, base) ?? '';
+      const author =
+        item.authors
+          ?.map((a) => a.name)
+          .filter(Boolean)
+          .join(', ') ||
+        item.author?.name ||
+        null;
+      return {
+        guid: String(item.id ?? url),
+        url,
+        title: item.title ?? '',
+        published: item.date_published ?? null,
+        author,
+        summary: item.summary ?? null,
+        content: item.content_html ?? (item.content_text ? `<p>${escapeHtml(item.content_text)}</p>` : null),
+        categories: item.tags ?? [],
+        enclosures: [],
+      };
+    }),
+  };
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]!);
+}
+
+function mediaOf(node: Record<string, Node>): FeedMedia | undefined {
+  const group = (node['media:group'] as Record<string, Node> | undefined) ?? node;
+  const thumbnail = attr(list(group['media:thumbnail'])[0], 'url');
+  const description = text(group['media:description']);
+  const videoId = text(node['yt:videoId']);
+  return thumbnail || description || videoId ? { videoId, thumbnail, description } : undefined;
 }
 
 function rssItem(item: Record<string, Node>, base: string): FeedItem {
@@ -146,6 +217,7 @@ function rssItem(item: Record<string, Node>, base: string): FeedItem {
     enclosures: list(item.enclosure)
       .map((e) => ({ url: resolve(attr(e, 'url'), base) ?? '', type: attr(e, 'type'), length: attr(e, 'length') }))
       .filter((e) => e.url),
+    media: mediaOf(item),
   };
 }
 
@@ -167,5 +239,6 @@ function atomEntry(entry: Record<string, Node>, base: string): FeedItem {
       .filter((l) => attr(l, 'rel') === 'enclosure')
       .map((l) => ({ url: resolve(attr(l, 'href'), base) ?? '', type: attr(l, 'type'), length: attr(l, 'length') }))
       .filter((e) => e.url),
+    media: mediaOf(entry),
   };
 }

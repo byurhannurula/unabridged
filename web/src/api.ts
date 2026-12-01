@@ -5,7 +5,17 @@ export type FetchStatus = 'ok' | 'stale' | 'error' | 'not_modified';
 export type Method = 'siteconfig' | 'readability' | 'feed' | 'none';
 
 export type LinkMode = 'preserve' | 'remove' | 'footnotes';
-export type FeedOptions = { max: number; links: LinkMode; exclude: boolean; summary: boolean };
+export type FeedFilters = { include: string[]; exclude: string[]; maxAgeDays: number | null };
+export type FeedOptions = { max: number; links: LinkMode; exclude: boolean; summary: boolean; filters: FeedFilters };
+
+export type Candidate = {
+  url: string;
+  kind: string;
+  label: string;
+  title: string | null;
+  items: number | null;
+  error: string | null;
+};
 
 export type FeedSummary = {
   id: number;

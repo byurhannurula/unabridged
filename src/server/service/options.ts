@@ -1,5 +1,6 @@
 import { config } from '../config.ts';
 import type { LinkMode } from '../extract/clean.ts';
+import { NO_FILTERS, normalizeFilters, type FeedFilters } from './filters.ts';
 
 export type FeedOptions = {
   max: number;
@@ -8,6 +9,7 @@ export type FeedOptions = {
   exclude: boolean;
   /** Put the original excerpt in <description> and the full text only in <content:encoded>. */
   summary: boolean;
+  filters: FeedFilters;
 };
 
 export class RequestError extends Error {
@@ -55,6 +57,7 @@ export function parseOptions(params: Params): FeedOptions {
     links: links === 'remove' || links === 'footnotes' ? links : 'preserve',
     exclude: flag(params, 'exc'),
     summary: flag(params, 'summary'),
+    filters: NO_FILTERS,
   };
 }
 
@@ -66,6 +69,7 @@ export function storedOptions(json: string): FeedOptions {
     links: value.links ?? 'preserve',
     exclude: value.exclude ?? false,
     summary: value.summary ?? false,
+    filters: normalizeFilters(value.filters),
   };
 }
 

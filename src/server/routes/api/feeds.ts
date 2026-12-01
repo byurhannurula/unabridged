@@ -4,7 +4,9 @@ import { parseOpml } from '../../feed/opml.ts';
 import { baseUrl, readerUrl } from '../../links.ts';
 import { extractAndStore } from '../../service/articles.ts';
 import { serveFeed } from '../../service/feeds.ts';
+import { normalizeFilters, type FeedFilters } from '../../service/filters.ts';
 import { normalizeUrl, parseOptions, storedOptions, type FeedOptions } from '../../service/options.ts';
+import { resolveSource } from '../../sources/resolve.ts';
 import { failedArticleUrls } from '../../store/articles.ts';
 import { createFeed, getFeed, getFeedByUrl, listFeeds, updateFeed, type FeedPatch } from '../../store/feeds.ts';
 
@@ -36,15 +38,22 @@ function summarize(row: FeedRow, base: string): FeedSummary {
   };
 }
 
-type OptionsBody = { max?: number; links?: string; exclude?: boolean; summary?: boolean };
+type OptionsBody = {
+  max?: number;
+  links?: string;
+  exclude?: boolean;
+  summary?: boolean;
+  filters?: Partial<FeedFilters>;
+};
 
 function optionsFrom(body: OptionsBody): FeedOptions {
-  return parseOptions({
+  const options = parseOptions({
     max: String(body.max ?? ''),
     links: body.links,
     exc: body.exclude ? '1' : '',
     summary: body.summary ? '1' : '',
   });
+  return { ...options, filters: normalizeFilters(body.filters) };
 }
 
 function feedOr404(id: string): FeedRow {
@@ -90,7 +99,8 @@ feeds.patch('/:id', async (c) => {
   if (body.url !== undefined) patch.url = normalizeUrl(body.url);
   if (body.slug !== undefined) patch.slug = body.slug.trim().toLowerCase();
   if (body.name !== undefined) patch.name = body.name;
-  if (body.max !== undefined || body.links !== undefined || body.exclude !== undefined || body.summary !== undefined) {
+  const optionKeys = ['max', 'links', 'exclude', 'summary', 'filters'] as const;
+  if (optionKeys.some((key) => body[key] !== undefined)) {
     patch.options = optionsFrom({ ...storedOptions(row.options), ...body });
   }
   return c.json(summarize(updateFeed(row.id, patch), baseUrl(c.req.url)));
@@ -136,4 +146,10 @@ feeds.post('/import', async (c) => {
     return { title: entry.title, source: entry.source, status: 'added', slug: feed.slug };
   });
   return c.json(results);
+});
+
+/** Find feeds behind whatever was pasted: a feed, a site, a YouTube channel, a GitHub repo… */
+feeds.post('/resolve', async (c) => {
+  const { url } = (await c.req.json()) as { url: string };
+  return c.json(await resolveSource(url));
 });

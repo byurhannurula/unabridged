@@ -1122,3 +1122,83 @@ textarea {
     flex-wrap: wrap;
   }
 }
+
+/* Filters and source picker */
+
+.filters {
+  display: grid;
+  gap: 10px;
+  margin: 4px 0 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.filters legend {
+  padding: 0 6px;
+  font-weight: 650;
+}
+
+.filters p {
+  margin: 0;
+}
+
+.filters textarea {
+  font-family: var(--sans);
+  font-size: 0.92rem;
+}
+
+.narrow-field {
+  max-width: 260px;
+}
+
+.candidates {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.candidate {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  align-items: start;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.candidate:has(input:checked) {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.candidate input {
+  margin-top: 4px;
+}
+
+.candidate-url {
+  grid-column: 2;
+  font-size: 0.82rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.candidate-failed {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.drawer .form + .form,
+.drawer .form + .notice,
+.drawer .form + .alert {
+  margin-top: 18px;
+}
+
+.drawer .form-actions {
+  margin-top: 16px;
+}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { NO_FILTERS } from '../service/filters.ts';
 import { parseOpml } from './opml.ts';
 
 test('unwraps Full-Text RSS URLs from a reader export', () => {
@@ -11,7 +12,7 @@ test('unwraps Full-Text RSS URLs from a reader export', () => {
   </body></opml>`;
   const [wrapped, plain] = parseOpml(xml);
   assert.equal(wrapped.source, 'https://www.jeffgeerling.com/blog.xml');
-  assert.deepEqual(wrapped.options, { max: 50, links: 'preserve', exclude: false, summary: true });
+  assert.deepEqual(wrapped.options, { max: 50, links: 'preserve', exclude: false, summary: true, filters: NO_FILTERS });
   assert.equal(wrapped.title, 'Jeff Geerling');
   assert.equal(plain.source, 'https://example.com/feed.xml');
   assert.equal(plain.options, null);

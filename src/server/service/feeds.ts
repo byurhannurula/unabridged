@@ -17,7 +17,9 @@ import {
   setFetchFailedCount,
   type Trigger,
 } from '../store/feeds.ts';
+import { adapterFor, type ItemAdapter } from '../sources/adapters.ts';
 import { extractAndStore, type ExtractJob } from './articles.ts';
+import { itemPasses } from './filters.ts';
 import { normalizeUrl, RequestError, storedOptions, type FeedOptions } from './options.ts';
 
 type Snapshot = Pick<ParsedFeed, 'title' | 'siteUrl' | 'description' | 'items'>;
@@ -122,13 +124,14 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
       items_cached: 0,
       trigger,
     });
-    if (stale && previous) return assemble(previous, options, selfUrl, feed.name);
+    if (stale && previous) return assemble(previous, options, selfUrl, feed.name, adapterFor(feed.url));
     throw new RequestError(`Could not load source: ${error}`, httpStatus && httpStatus < 500 ? 502 : 504);
   }
 
-  const items = snapshot.items.filter((item) => item.url).slice(0, options.max);
+  const adapter = adapterFor(feed.url);
+  const items = select(snapshot.items, options);
   const jobs: ExtractJob[] = items
-    .filter((item) => isDue(getArticle(item.url)))
+    .filter((item) => adapter.extract && isDue(getArticle(item.url)))
     .map((item) => ({
       url: item.url,
       feedId: feed.id,
@@ -140,7 +143,8 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
   const all = Promise.allSettled(jobs.map(extractAndStore));
   await waitUpTo(all, Math.max(1000, config.responseBudgetMs - (Date.now() - started)));
 
-  const kept: Snapshot = { ...snapshot, items };
+  // Keep the unfiltered list, so a filter change also applies when the source answers 304 Not Modified.
+  const kept: Snapshot = { ...snapshot, items: snapshot.items.slice(0, config.maxItemsLimit) };
   markFeedSuccess(feed.id, { title: snapshot.title, siteUrl: snapshot.siteUrl, snapshot: JSON.stringify(kept) });
   const fetchId = logFetch({
     feed_id: feed.id,
@@ -157,10 +161,16 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
 
   // Jobs past the response budget finish in the background; record the final failure count when they do.
   void all.then(() => setFetchFailedCount(fetchId, countFailed(items)));
-  return assemble(kept, options, selfUrl, feed.name);
+  return assemble(kept, options, selfUrl, feed.name, adapter);
 }
 
-function toOutput(item: FeedItem, options: FeedOptions): OutputItem | null {
+function select(items: FeedItem[], options: FeedOptions): FeedItem[] {
+  return items.filter((item) => item.url && itemPasses(item, options.filters)).slice(0, options.max);
+}
+
+function toOutput(item: FeedItem, options: FeedOptions, adapter: ItemAdapter): OutputItem | null {
+  const built = adapter.content(item);
+  if (built) return { ...item, fullContent: applyLinkMode(built, options.links), extraction: 'feed' };
   const article = getArticle(item.url);
   if (article?.status === 'ok' && article.content) {
     return { ...item, fullContent: applyLinkMode(article.content, options.links), extraction: article.method };
@@ -174,10 +184,15 @@ function toOutput(item: FeedItem, options: FeedOptions): OutputItem | null {
   };
 }
 
-function assemble(snapshot: Snapshot, options: FeedOptions, selfUrl: string, name: string | null): OutputFeed {
-  const items = snapshot.items
-    .slice(0, options.max)
-    .map((item) => toOutput(item, options))
+function assemble(
+  snapshot: Snapshot,
+  options: FeedOptions,
+  selfUrl: string,
+  name: string | null,
+  adapter: ItemAdapter,
+): OutputFeed {
+  const items = select(snapshot.items, options)
+    .map((item) => toOutput(item, options, adapter))
     .filter((item): item is OutputItem => item !== null);
   return {
     title: name ?? snapshot.title,
