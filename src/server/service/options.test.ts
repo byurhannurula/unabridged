@@ -4,14 +4,14 @@ import { NO_FILTERS } from './filters.ts';
 import { normalizeUrl, parseOptions, RequestError, storedOptions, toQuery } from './options.ts';
 
 test('accepts the Full-Text RSS URL forms', () => {
-  assert.equal(normalizeUrl('sec://www.jeffgeerling.com/blog.xml'), 'https://www.jeffgeerling.com/blog.xml');
+  assert.equal(normalizeUrl('sec://blog.example.org/blog.xml'), 'https://blog.example.org/blog.xml');
   assert.equal(normalizeUrl('example.com/feed'), 'http://example.com/feed');
   assert.throws(() => normalizeUrl('http://'), RequestError);
 });
 
 test('reads the query string of an old Full-Text RSS feed URL', () => {
   const params = new URLSearchParams(
-    'url=sec%3A%2F%2Fwww.jeffgeerling.com%2Fblog.xml&max=50&links=preserve&exc=&summary=1&submit=Create+Feed',
+    'url=sec%3A%2F%2Fblog.example.org%2Fblog.xml&max=50&links=preserve&exc=&summary=1&submit=Create+Feed',
   );
   assert.deepEqual(parseOptions(params), {
     max: 50,

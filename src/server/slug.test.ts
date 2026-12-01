@@ -10,8 +10,8 @@ test('slugify makes short, safe addresses', () => {
 });
 
 test('slugFromUrl uses the host and the first meaningful path part', () => {
-  assert.equal(slugFromUrl('https://www.theregister.com/software/headlines.atom'), 'theregister-software');
-  assert.equal(slugFromUrl('https://www.jeffgeerling.com/blog.xml'), 'jeffgeerling');
+  assert.equal(slugFromUrl('https://news.example.org/software/headlines.atom'), 'news-example-software');
+  assert.equal(slugFromUrl('https://www.example.net/blog.xml'), 'example');
   assert.equal(slugFromUrl('https://example.com/feed/'), 'example');
 });
 

@@ -5,7 +5,7 @@ import { itemPasses, normalizeFilters } from './filters.ts';
 
 const item = (title: string, published: string | null = null): FeedItem => ({
   guid: title,
-  url: `https://ex.com/${title}`,
+  url: `https://example.com/${title}`,
   title,
   published,
   author: null,

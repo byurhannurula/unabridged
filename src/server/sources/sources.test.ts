@@ -9,26 +9,26 @@ test('discovers announced feeds and resolves relative links', () => {
   const html = `<head>
     <link rel="stylesheet" href="/a.css">
     <link rel="alternate" type="application/rss+xml" title="RSS" href="/feed.xml">
-    <link type="application/atom+xml" rel="alternate" href="https://ex.com/atom?x=1&amp;y=2">
+    <link type="application/atom+xml" rel="alternate" href="https://example.com/atom?x=1&amp;y=2">
   </head>`;
-  assert.deepEqual(discoverLinks(html, 'https://ex.com/blog/'), [
-    'https://ex.com/feed.xml',
-    'https://ex.com/atom?x=1&y=2',
+  assert.deepEqual(discoverLinks(html, 'https://example.com/blog/'), [
+    'https://example.com/feed.xml',
+    'https://example.com/atom?x=1&y=2',
   ]);
 });
 
 test('YouTube ids come from the URL or the page', () => {
   assert.deepEqual(idsFromUrl(new URL('https://www.youtube.com/playlist?list=PL123')), { playlistId: 'PL123' });
-  assert.deepEqual(idsFromUrl(new URL('https://www.youtube.com/channel/UCR-DXc1voovS8nhAvccRZhg')), {
-    channelId: 'UCR-DXc1voovS8nhAvccRZhg',
+  assert.deepEqual(idsFromUrl(new URL('https://www.youtube.com/channel/UC0123456789abcdefABCDEF')), {
+    channelId: 'UC0123456789abcdefABCDEF',
   });
   assert.equal(
-    channelIdFromHtml('<link href="https://www.youtube.com/feeds/videos.xml?channel_id=UCR-DXc1voovS8nhAvccRZhg">'),
-    'UCR-DXc1voovS8nhAvccRZhg',
+    channelIdFromHtml('<link href="https://www.youtube.com/feeds/videos.xml?channel_id=UC0123456789abcdefABCDEF">'),
+    'UC0123456789abcdefABCDEF',
   );
   assert.equal(
-    videosOnlyFeed('UCR-DXc1voovS8nhAvccRZhg'),
-    'https://www.youtube.com/feeds/videos.xml?playlist_id=UULFR-DXc1voovS8nhAvccRZhg',
+    videosOnlyFeed('UC0123456789abcdefABCDEF'),
+    'https://www.youtube.com/feeds/videos.xml?playlist_id=UULF0123456789abcdefABCDEF',
   );
 });
 
@@ -49,7 +49,7 @@ Second line</media:description></media:group></entry></feed>`,
   assert.match(html, /youtube-nocookie\.com\/embed\/abc/);
   assert.match(html, /<a href="https:\/\/example\.com\/x">/);
   assert.match(html, /<br>Second line/);
-  assert.equal(adapterFor('https://ex.com/feed').extract, true);
+  assert.equal(adapterFor('https://example.com/feed').extract, true);
 });
 
 test('parses JSON Feed', () => {
