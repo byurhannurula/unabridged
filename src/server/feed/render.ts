@@ -2,7 +2,9 @@ import type { FeedItem } from './parse.ts';
 
 export type OutputItem = FeedItem & {
   fullContent: string | null;
-  extraction: 'siteconfig' | 'readability' | 'feed' | 'none' | 'pending';
+  /** Thumbnail for readers: the article's lead image, else the feed's own media thumbnail. */
+  image: string | null;
+  extraction: 'siteconfig' | 'readability' | 'feed' | 'media' | 'none' | 'pending';
 };
 
 export type OutputFeed = {
@@ -53,7 +55,7 @@ function rfc822(value: string | null): string | null {
 export function renderRss(feed: OutputFeed): string {
   const out: string[] = [
     '<?xml version="1.0" encoding="UTF-8"?>',
-    '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom">',
+    '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">',
     '<channel>',
     `<title>${esc(clean(feed.title))}</title>`,
     `<link>${esc(feed.siteUrl ?? feed.selfUrl)}</link>`,
@@ -71,6 +73,7 @@ export function renderRss(feed: OutputFeed): string {
     if (date) out.push(`<pubDate>${date}</pubDate>`);
     if (item.author) out.push(`<dc:creator>${esc(clean(item.author))}</dc:creator>`);
     for (const category of item.categories) out.push(`<category>${esc(clean(category))}</category>`);
+    if (item.image) out.push(`<media:thumbnail url="${esc(item.image)}"/>`);
     for (const e of item.enclosures) {
       out.push(
         `<enclosure url="${esc(e.url)}"${e.type ? ` type="${esc(e.type)}"` : ''} length="${esc(e.length ?? '0')}"/>`,
@@ -100,6 +103,7 @@ export function renderJson(feed: OutputFeed): string {
       date_published: item.published ? new Date(item.published).toISOString() : undefined,
       authors: item.author ? [{ name: item.author }] : undefined,
       tags: item.categories,
+      image: item.image ?? undefined,
       _unabridged: { extraction: item.extraction },
     })),
   });

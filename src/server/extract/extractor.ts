@@ -4,6 +4,7 @@ import { httpGet, HttpError } from '../http.ts';
 import type { SiteConfig } from '../siteconfig/parse.ts';
 import { resolveConfig } from '../siteconfig/store.ts';
 import { cleanFragment, fixLazyImages } from './clean.ts';
+import { isTextual, mediaContent, mediaFromType, mediaFromUrl } from './media.ts';
 import {
   normalize,
   parseDocument,
@@ -15,7 +16,7 @@ import {
   type Doc,
 } from './dom.ts';
 
-export type ExtractMethod = 'siteconfig' | 'readability' | 'jsonld' | 'feed' | 'none';
+export type ExtractMethod = 'siteconfig' | 'readability' | 'jsonld' | 'feed' | 'media' | 'none';
 
 export type ExtractResult = {
   url: string;
@@ -24,6 +25,9 @@ export type ExtractResult = {
   author: string | null;
   published: string | null;
   content: string | null;
+  /** Lead image (og:image and similar), for reader thumbnails. */
+  image: string | null;
+  language: string | null;
   method: ExtractMethod;
   ruleFiles: string[];
   pages: number;
@@ -39,6 +43,8 @@ const MIN_TEXT = 200;
 function applyReplacements(html: string, rules: SiteConfig): string {
   let out = html;
   for (const { find, replace } of rules.replace) out = out.split(find).join(replace);
+  // Some sites separate paragraphs with <br><br> instead of <p>.
+  if (rules.convertDoubleBrTags) out = out.replace(/(?:<br\s*\/?>\s*){2,}/gi, '</p><p>');
   return out;
 }
 
@@ -104,10 +110,23 @@ function linkFrom(doc: Doc, exprs: string[], base: string): string | null {
   return null;
 }
 
-type JsonLdArticle = { body: string | null; author: string | null; published: string | null; headline: string | null };
+type JsonLdArticle = {
+  body: string | null;
+  author: string | null;
+  published: string | null;
+  headline: string | null;
+  image: string | null;
+};
+
+function ldImage(value: unknown): string | null {
+  const first = Array.isArray(value) ? value[0] : value;
+  if (typeof first === 'string') return first;
+  const url = (first as Record<string, unknown> | undefined)?.url;
+  return typeof url === 'string' ? url : null;
+}
 
 function jsonLd(doc: Doc): JsonLdArticle {
-  const found: JsonLdArticle = { body: null, author: null, published: null, headline: null };
+  const found: JsonLdArticle = { body: null, author: null, published: null, headline: null, image: null };
   for (const script of Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))) {
     try {
       const data = JSON.parse(script.textContent ?? '');
@@ -120,6 +139,7 @@ function jsonLd(doc: Doc): JsonLdArticle {
         if (!/Article|BlogPosting|NewsArticle|Report/i.test(type)) continue;
         found.headline ??= typeof item.headline === 'string' ? item.headline : null;
         found.published ??= typeof item.datePublished === 'string' ? item.datePublished : null;
+        found.image ??= ldImage(item.image);
         const author = Array.isArray(item.author) ? item.author[0] : item.author;
         found.author ??=
           typeof author === 'string'
@@ -155,8 +175,28 @@ function readability(doc: Doc): { content: string; title: string | null; byline:
   }
 }
 
+function absoluteUrl(value: string | null, base: string): string | null {
+  if (!value) return null;
+  try {
+    return new URL(value, base).href;
+  } catch {
+    return null;
+  }
+}
+
+function languageOf(doc: Doc, headerLanguage: string | null): string | null {
+  const raw =
+    doc.documentElement?.getAttribute('lang') ??
+    metaContent(doc, ['og:locale', 'language', 'content-language']) ??
+    headerLanguage;
+  const tag = raw?.split(',')[0]?.trim().replace('_', '-');
+  return tag && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(tag) ? tag : null;
+}
+
 function finalize(html: string, baseUrl: string): string {
-  const doc = parseDocument(`<!doctype html><html><body><div id="ua-root">${html}</div></body></html>`);
+  const doc = parseDocument(
+    `<!doctype html><html><body><div id="ua-root">${html.replace(/<!--[\s\S]*?-->/g, '')}</div></body></html>`,
+  );
   const root = doc.getElementById('ua-root')!;
   cleanFragment(root, baseUrl);
   const out = root.innerHTML.trim();
@@ -182,6 +222,8 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
     author: null,
     published: null,
     content: null,
+    image: null,
+    language: null,
     method: 'none',
     ruleFiles: [],
     pages: 0,
@@ -214,15 +256,35 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
           : 'No rules for this site',
     );
 
+    const linked = input.html === undefined ? mediaFromUrl(url) : null;
+    if (linked) {
+      result.content = mediaContent(linked, url);
+      result.method = 'media';
+      if (linked === 'image') result.image = url;
+      steps.push(`Links straight to a ${linked} file; not fetched`);
+      return finish();
+    }
+
     let html: string;
+    let headerLanguage: string | null = null;
     if (input.html !== undefined) {
       html = input.html;
     } else {
-      const page = await httpGet(url, { headers: rules?.httpHeaders });
+      const page = await httpGet(url, { headers: rules?.httpHeaders, textOnly: true });
       waitedMs += page.waitedMs;
+      result.httpStatus = page.status;
+      if (!isTextual(page.contentType)) {
+        const kind = mediaFromType(page.contentType);
+        result.finalUrl = page.url;
+        result.content = mediaContent(kind, page.url);
+        result.method = 'media';
+        if (kind === 'image') result.image = page.url;
+        steps.push(`Server sent ${page.contentType}; shown as a ${kind} link`);
+        return finish();
+      }
       html = page.body;
       url = page.url;
-      result.httpStatus = page.status;
+      headerLanguage = page.headers.get('content-language');
       steps.push(`Fetched ${page.url} (HTTP ${page.status}, ${Math.round(html.length / 1024)} KB)`);
     }
     result.finalUrl = url;
@@ -268,6 +330,11 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
       (rules && firstString(rules.author, doc)) ?? ld?.author ?? metaContent(doc, ['author', 'article:author']);
     result.published =
       (rules && firstString(rules.date, doc)) ?? ld?.published ?? metaContent(doc, ['article:published_time', 'date']);
+    result.image = absoluteUrl(
+      metaContent(doc, ['og:image', 'og:image:url', 'twitter:image']) ?? ld?.image ?? null,
+      url,
+    );
+    result.language = languageOf(doc, headerLanguage);
 
     let body: string | null = null;
     let docSpent = false;
@@ -342,7 +409,12 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
       if (feedText > MIN_TEXT && extractedText < feedText * 0.6) {
         fallBackToFeed(`extracted ${extractedText} chars, feed has ${feedText}`);
       } else if (extractedText > 0) {
-        result.content = cleaned;
+        // Like Full-Text RSS, show the lead image when the body has none, unless the rule says not to.
+        const insertImage = (rules?.insertDetectedImage ?? true) && result.image && !/<img\b/i.test(cleaned);
+        result.content = insertImage
+          ? `<figure><img src="${result.image!.replace(/"/g, '&quot;')}" alt=""></figure>\n${cleaned}`
+          : cleaned;
+        if (insertImage) steps.push('Added the lead image, because the article body had none');
       } else {
         result.method = 'none';
       }
@@ -360,8 +432,12 @@ export async function extractArticle(input: ExtractInput): Promise<ExtractResult
     fallBackToFeed('page fetch failed');
   }
 
-  result.wordCount = wordCount(result.content);
-  // Report work time only; queueing behind other requests to the same site is not the page's fault.
-  result.durationMs = Math.max(0, Date.now() - started - waitedMs);
-  return result;
+  return finish();
+
+  function finish(): ExtractResult {
+    result.wordCount = wordCount(result.content);
+    // Report work time only; queueing behind other requests to the same site is not the page's fault.
+    result.durationMs = Math.max(0, Date.now() - started - waitedMs);
+    return result;
+  }
 }

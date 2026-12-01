@@ -50,7 +50,9 @@ export type ArticleRow = {
   author: string | null;
   published: string | null;
   content: string | null;
-  method: 'siteconfig' | 'readability' | 'feed' | 'none';
+  image: string | null;
+  language: string | null;
+  method: 'siteconfig' | 'readability' | 'feed' | 'media' | 'none';
   rule_file: string | null;
   status: 'ok' | 'failed';
   error: string | null;
@@ -151,6 +153,12 @@ const MIGRATIONS: ((database: DatabaseSync) => void)[] = [
       update.run(slug, row.id);
     }
     database.exec('CREATE UNIQUE INDEX feeds_slug ON feeds(slug)');
+  },
+  (database) => {
+    database.exec(`
+      ALTER TABLE articles ADD COLUMN image TEXT;
+      ALTER TABLE articles ADD COLUMN language TEXT;
+    `);
   },
 ];
 

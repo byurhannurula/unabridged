@@ -541,6 +541,7 @@ textarea {
   border-color: transparent;
 }
 
+.method-media,
 .method-feed {
   background: var(--stale-soft);
   color: var(--stale);
@@ -1308,4 +1309,25 @@ textarea {
 .rules-list > p {
   margin: 0;
   padding-inline: 8px;
+}
+
+.rule-tests {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rule-test {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--ok);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.rule-test-fail {
+  border-left-color: var(--error);
 }

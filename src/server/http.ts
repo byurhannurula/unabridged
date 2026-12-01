@@ -1,4 +1,5 @@
 import { config } from './config.ts';
+import { isTextual } from './extract/media.ts';
 
 export type FetchResult = {
   url: string;
@@ -97,6 +98,8 @@ export type FetchOptions = {
   etag?: string | null;
   lastModified?: string | null;
   retries?: number;
+  /** Skip reading the body of non-page responses (images, PDFs, archives). */
+  textOnly?: boolean;
 };
 
 async function attempt(url: string, options: FetchOptions): Promise<FetchResult> {
@@ -130,6 +133,18 @@ async function attempt(url: string, options: FetchOptions): Promise<FetchResult>
   if (!response.ok) {
     await response.body?.cancel();
     throw new HttpError(`HTTP ${response.status} ${response.statusText}`.trim(), response.status, response.headers);
+  }
+  if (options.textOnly && !isTextual(contentType)) {
+    await response.body?.cancel();
+    return {
+      url: response.url || url,
+      status: response.status,
+      headers: response.headers,
+      body: '',
+      contentType,
+      notModified: false,
+      waitedMs: 0,
+    };
   }
   const bytes = await readLimited(response);
   return {

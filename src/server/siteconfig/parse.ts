@@ -21,10 +21,13 @@ export type SiteConfig = {
   httpHeaders: Record<string, string>;
   srcLazyLoadAttr: string[];
   testUrls: string[];
+  testContains: string[];
   prune: boolean | null;
   tidy: boolean | null;
   autodetectOnFailure: boolean | null;
   skipJsonLd: boolean | null;
+  insertDetectedImage: boolean | null;
+  convertDoubleBrTags: boolean | null;
 };
 
 export function emptyConfig(): SiteConfig {
@@ -46,10 +49,13 @@ export function emptyConfig(): SiteConfig {
     httpHeaders: {},
     srcLazyLoadAttr: [],
     testUrls: [],
+    testContains: [],
     prune: null,
     tidy: null,
     autodetectOnFailure: null,
     skipJsonLd: null,
+    insertDetectedImage: null,
+    convertDoubleBrTags: null,
   };
 }
 
@@ -68,13 +74,19 @@ const LIST_KEYS: Record<string, keyof SiteConfig> = {
   if_page_contains: 'ifPageContains',
   src_lazy_load_attr: 'srcLazyLoadAttr',
   test_url: 'testUrls',
+  test_contains: 'testContains',
 };
 
-const BOOL_KEYS: Record<string, 'prune' | 'tidy' | 'autodetectOnFailure' | 'skipJsonLd'> = {
+const BOOL_KEYS: Record<
+  string,
+  'prune' | 'tidy' | 'autodetectOnFailure' | 'skipJsonLd' | 'insertDetectedImage' | 'convertDoubleBrTags'
+> = {
   prune: 'prune',
   tidy: 'tidy',
   autodetect_on_failure: 'autodetectOnFailure',
   skip_json_ld: 'skipJsonLd',
+  insert_detected_image: 'insertDetectedImage',
+  convert_double_br_tags: 'convertDoubleBrTags',
 };
 
 export function parseSiteConfig(source: string): SiteConfig {

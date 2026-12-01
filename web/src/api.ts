@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export type FeedStatus = 'ok' | 'stale' | 'error' | 'pending';
 export type FetchStatus = 'ok' | 'stale' | 'error' | 'not_modified';
-export type Method = 'siteconfig' | 'readability' | 'feed' | 'none';
+export type Method = 'siteconfig' | 'readability' | 'feed' | 'media' | 'none';
 
 export type LinkMode = 'preserve' | 'remove' | 'footnotes';
 export type FeedFilters = { include: string[]; exclude: string[]; maxAgeDays: number | null };

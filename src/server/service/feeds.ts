@@ -169,16 +169,19 @@ function select(items: FeedItem[], options: FeedOptions): FeedItem[] {
 }
 
 function toOutput(item: FeedItem, options: FeedOptions, adapter: ItemAdapter): OutputItem | null {
+  const thumbnail = item.media?.thumbnail ?? null;
   const built = adapter.content(item);
-  if (built) return { ...item, fullContent: applyLinkMode(built, options.links), extraction: 'feed' };
+  if (built) return { ...item, image: thumbnail, fullContent: applyLinkMode(built, options.links), extraction: 'feed' };
   const article = getArticle(item.url);
+  const image = article?.image ?? thumbnail;
   if (article?.status === 'ok' && article.content) {
-    return { ...item, fullContent: applyLinkMode(article.content, options.links), extraction: article.method };
+    return { ...item, image, fullContent: applyLinkMode(article.content, options.links), extraction: article.method };
   }
   if (options.exclude && article?.status === 'failed') return null;
   const feedBody = item.content ?? item.summary;
   return {
     ...item,
+    image,
     fullContent: feedBody ? applyLinkMode(feedBody, options.links) : null,
     extraction: article ? 'feed' : 'pending',
   };

@@ -7,15 +7,15 @@ const RETRY_MINUTES = [10, 60, 360, 1440];
 const selectOne = db.prepare('SELECT * FROM articles WHERE url = ?');
 const upsert = db.prepare(
   `INSERT INTO articles(url, feed_id, title, author, published, content, method, rule_file, status, error, http_status,
-                        word_count, pages, fetched_at, duration_ms, attempts, next_retry_at)
-   VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        word_count, pages, fetched_at, duration_ms, attempts, next_retry_at, image, language)
+   VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
    ON CONFLICT(url) DO UPDATE SET
      feed_id = COALESCE(excluded.feed_id, feed_id), title = excluded.title, author = excluded.author,
      published = excluded.published, content = excluded.content, method = excluded.method,
      rule_file = excluded.rule_file, status = excluded.status, error = excluded.error,
      http_status = excluded.http_status, word_count = excluded.word_count, pages = excluded.pages,
      fetched_at = excluded.fetched_at, duration_ms = excluded.duration_ms, attempts = excluded.attempts,
-     next_retry_at = excluded.next_retry_at`,
+     next_retry_at = excluded.next_retry_at, image = excluded.image, language = excluded.language`,
 );
 
 export function getArticle(url: string): ArticleRow | undefined {
@@ -53,6 +53,8 @@ export function saveArticle(
     result.durationMs,
     attempts,
     retryAt,
+    result.image,
+    result.language,
   );
   return getArticle(result.url)!;
 }

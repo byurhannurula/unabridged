@@ -4,6 +4,15 @@ import { Empty, RelTime } from '../components/ui.tsx';
 import { useAction } from '../hooks.ts';
 
 type RuleList = { custom: string[]; standard: string[]; status: Stats['rules'] };
+type TestResult = {
+  url: string;
+  contains: string[];
+  passed: boolean;
+  method: string;
+  words: number;
+  missing: string[];
+  error: string | null;
+};
 type Source = 'custom' | 'standard';
 type Selected = { source: Source; name: string };
 
@@ -52,10 +61,22 @@ export function Rules() {
   const loaded = useResource<{ body: string }>(key && draft?.key !== key ? `/rules/${key}` : null);
   const body = draft?.key === key ? draft.text : (loaded.data?.body ?? '');
 
+  const [tests, setTests] = useState<{ key: string; results: TestResult[] } | null>(null);
+
   const select = (next: Selected) => {
     setDraft(null);
+    setTests(null);
     setSelected(next);
   };
+
+  const runTests = () =>
+    action.run('test', async () => {
+      const results = await api<TestResult[]>('/rules/test', { method: 'POST', json: { body } });
+      setTests({ key: key ?? '', results });
+      if (!results.length) return 'This rule has no test_url lines to check.';
+      const passed = results.filter((r) => r.passed).length;
+      return `${passed} of ${results.length} test pages passed.`;
+    });
 
   const save = (name: string) =>
     action.run('save', async () => {
@@ -179,7 +200,29 @@ export function Rules() {
                     </button>
                   </>
                 )}
+                <button type="button" className="button" disabled={action.busy !== null} onClick={runTests}>
+                  {action.busy === 'test' ? 'Testing…' : 'Test rule'}
+                </button>
               </div>
+              {tests?.key === key && tests.results.length > 0 && (
+                <ul className="rule-tests">
+                  {tests.results.map((t) => (
+                    <li key={t.url} className={t.passed ? 'rule-test rule-test-pass' : 'rule-test rule-test-fail'}>
+                      <strong>{t.passed ? 'Passed' : 'Failed'}</strong>{' '}
+                      <a href={t.url} target="_blank" rel="noreferrer" className="break">
+                        {t.url}
+                      </a>
+                      <div className="small muted">
+                        {t.words.toLocaleString()} words, {t.method}
+                        {t.error && <span className="text-error"> {t.error}</span>}
+                        {t.missing.length > 0 && (
+                          <span className="text-error"> Missing: “{t.missing.join('”, “')}”</span>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
           )}
         </div>

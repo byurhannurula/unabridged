@@ -17,6 +17,7 @@ import {
   updateSiteConfigs,
   writeCustomConfig,
 } from '../../siteconfig/store.ts';
+import { runRuleTests } from '../../siteconfig/test.ts';
 import { getArticle } from '../../store/articles.ts';
 import { FeedConflictError } from '../../store/feeds.ts';
 import { feeds as feedRoutes, NotFound } from './feeds.ts';
@@ -118,6 +119,12 @@ api.get('/rules/:source/:name', (c) => {
   const body = readConfig(source, c.req.param('name'));
   if (body === null) return c.json({ error: 'Rule file not found' }, 404);
   return c.json({ source, name: c.req.param('name'), body });
+});
+
+/** Run the test_url / test_contains checks of a rule, as given in the body (so drafts can be tested). */
+api.post('/rules/test', async (c) => {
+  const { body } = (await c.req.json()) as { body: string };
+  return c.json(await runRuleTests(body));
 });
 
 api.put('/rules/custom/:name', async (c) => {

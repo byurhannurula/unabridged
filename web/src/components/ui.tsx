@@ -59,6 +59,7 @@ const METHOD_LABEL: Record<Method | 'jsonld', string> = {
   readability: 'Auto-detected',
   jsonld: 'Structured data',
   feed: 'Feed text',
+  media: 'Media link',
   none: 'Nothing found',
 };
 
