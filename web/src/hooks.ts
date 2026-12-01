@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { toast, type Toast } from './toast.tsx';
+import { toast } from './toast.tsx';
 
-type Result = string | { text: string; link: Toast['link'] } | void;
+type Result = string | { text: string; link: { href: string; label: string } } | void;
 
 /**
  * Track one async action at a time and report how it ended in a toast.

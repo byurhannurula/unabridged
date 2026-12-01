@@ -1,3 +1,4 @@
+import { FilePen, FlaskConical, Save, ScanText } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api, useAsync, type ExtractResult } from '../api.ts';
 import { ArticleFrame, duration, Facts, MethodTag, Notice } from '../components/ui.tsx';
@@ -103,6 +104,7 @@ export function Tester() {
           onChange={(e) => setUrl(e.target.value)}
         />
         <button type="submit" className="button button-primary" disabled={loading}>
+          <ScanText aria-hidden />
           {loading ? 'Extracting…' : 'Extract'}
         </button>
       </form>
@@ -125,6 +127,7 @@ export function Tester() {
             />
             <div className="actions">
               <button type="button" className="button" onClick={() => run(true)} disabled={loading}>
+                <FlaskConical aria-hidden />
                 Test draft
               </button>
               <button
@@ -133,6 +136,7 @@ export function Tester() {
                 onClick={saveRule}
                 disabled={!rules.trim() || save.busy !== null}
               >
+                <Save aria-hidden />
                 Save as custom rule
               </button>
             </div>
@@ -171,6 +175,7 @@ export function Tester() {
               </ol>
               {!editing && (
                 <button type="button" className="button" onClick={openEditor}>
+                  <FilePen aria-hidden />
                   {result.ruleFiles.length ? 'Edit this site’s rule' : 'Write a rule for this site'}
                 </button>
               )}

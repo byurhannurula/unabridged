@@ -1,3 +1,4 @@
+import { Plus, Search, Upload } from 'lucide-react';
 import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api, useResource, type Candidate, type FeedOptions, type FeedSummary, type ImportResult } from '../api.ts';
 import { FeedOptionsFields } from '../components/FeedOptionsFields.tsx';
@@ -76,9 +77,11 @@ export function Feeds() {
         </div>
         <div className="actions">
           <button type="button" className="button" onClick={() => setPanel('import')}>
+            <Upload aria-hidden />
             Import
           </button>
           <button type="button" className="button button-primary" onClick={() => setPanel('add')}>
+            <Plus aria-hidden />
             Add feed
           </button>
         </div>
@@ -120,9 +123,11 @@ export function Feeds() {
           </p>
           <div className="actions center">
             <button type="button" className="button" onClick={() => setPanel('import')}>
+              <Upload aria-hidden />
               Import OPML
             </button>
             <button type="button" className="button button-primary" onClick={() => setPanel('add')}>
+              <Plus aria-hidden />
               Add feed
             </button>
           </div>
@@ -276,6 +281,7 @@ function AddFeed({
               }}
             />
             <button type="submit" className="button" disabled={action.busy !== null || !input.trim()}>
+              <Search aria-hidden />
               {action.busy === 'find' ? 'Looking…' : 'Find feeds'}
             </button>
           </div>
@@ -301,6 +307,7 @@ function AddFeed({
             disabled={action.busy !== null || !chosen}
             onClick={add}
           >
+            <Plus aria-hidden />
             {action.busy === 'add' ? 'Fetching feed…' : 'Add and fetch'}
           </button>
         </div>
@@ -386,6 +393,7 @@ function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: ()
           className="button button-primary"
           disabled={action.busy !== null || !opml.trim()}
         >
+          <Upload aria-hidden />
           {action.busy ? 'Importing…' : 'Import feeds'}
         </button>
       </div>

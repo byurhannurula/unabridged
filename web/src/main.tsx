@@ -1,3 +1,4 @@
+import { Activity as ActivityIcon, FileCode2, Rss, ScanText } from 'lucide-react';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import '@fontsource-variable/newsreader';
 import { StrictMode, useState, type FormEvent } from 'react';
@@ -14,10 +15,10 @@ import { Toaster } from './toast.tsx';
 import './styles.css';
 
 const NAV = [
-  { href: '/', label: 'Feeds', match: (p: string) => p === '/' || p.startsWith('/feeds') },
-  { href: '/activity', label: 'Activity', match: (p: string) => p === '/activity' },
-  { href: '/test', label: 'Test a page', match: (p: string) => p === '/test' },
-  { href: '/rules', label: 'Site rules', match: (p: string) => p === '/rules' },
+  { href: '/', label: 'Feeds', icon: Rss, match: (p: string) => p === '/' || p.startsWith('/feeds') },
+  { href: '/activity', label: 'Activity', icon: ActivityIcon, match: (p: string) => p === '/activity' },
+  { href: '/test', label: 'Test a page', icon: ScanText, match: (p: string) => p === '/test' },
+  { href: '/rules', label: 'Site rules', icon: FileCode2, match: (p: string) => p === '/rules' },
 ];
 
 function Page({ path }: { path: string }) {
@@ -78,6 +79,7 @@ function App() {
         <nav aria-label="Main">
           {NAV.map((item) => (
             <Link key={item.href} href={item.href} aria-current={item.match(path) ? 'page' : undefined}>
+              <item.icon aria-hidden size={16} />
               {item.label}
             </Link>
           ))}

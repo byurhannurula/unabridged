@@ -1,3 +1,4 @@
+import { CircleCheck, CircleX, CopyPlus, Download, FlaskConical, Plus, Save, Trash2 } from 'lucide-react';
 import { useDeferredValue, useState } from 'react';
 import { api, useResource, type Method, type Stats } from '../api.ts';
 import { Empty, MethodTag, RelTime } from '../components/ui.tsx';
@@ -122,6 +123,7 @@ export function Rules() {
           {status?.error && <p className="text-error">Last update failed: {status.error}</p>}
         </div>
         <button type="button" className="button" onClick={updateStandard} disabled={action.busy !== null}>
+          <Download aria-hidden />
           {action.busy === 'update' ? 'Downloading…' : 'Update standard rules'}
         </button>
       </header>
@@ -165,6 +167,7 @@ export function Rules() {
                     setDraft({ key: `custom/${newName}`, text: NEW_RULE });
                   }}
                 >
+                  <Plus aria-hidden />
                   Start rule
                 </button>
               </div>
@@ -188,19 +191,23 @@ export function Rules() {
               <div className="actions">
                 {selected.source === 'standard' ? (
                   <button type="button" className="button button-primary" onClick={() => save(selected.name)}>
+                    <CopyPlus aria-hidden />
                     Copy to custom and edit
                   </button>
                 ) : (
                   <>
                     <button type="button" className="button button-primary" onClick={() => save(selected.name)}>
+                      <Save aria-hidden />
                       Save rule
                     </button>
                     <button type="button" className="button button-quiet" onClick={() => remove(selected.name)}>
+                      <Trash2 aria-hidden />
                       Delete custom rule
                     </button>
                   </>
                 )}
                 <button type="button" className="button" disabled={action.busy !== null} onClick={runTests}>
+                  <FlaskConical aria-hidden />
                   {action.busy === 'test' ? 'Testing…' : 'Test rule'}
                 </button>
               </div>
@@ -208,16 +215,19 @@ export function Rules() {
                 <ul className="rule-tests">
                   {tests.results.map((t) => (
                     <li key={t.url} className={t.passed ? 'rule-test rule-test-pass' : 'rule-test rule-test-fail'}>
-                      <strong>{t.passed ? 'Passed' : 'Failed'}</strong>{' '}
-                      <a href={t.url} target="_blank" rel="noreferrer" className="break">
-                        {t.url}
-                      </a>
-                      <div className="small muted">
-                        {t.words.toLocaleString()} words, <MethodTag method={t.method as Method} />
-                        {t.error && <span className="text-error"> {t.error}</span>}
-                        {t.missing.length > 0 && (
-                          <span className="text-error"> Missing: “{t.missing.join('”, “')}”</span>
-                        )}
+                      {t.passed ? <CircleCheck aria-hidden size={18} /> : <CircleX aria-hidden size={18} />}
+                      <div>
+                        <strong>{t.passed ? 'Passed' : 'Failed'}</strong>{' '}
+                        <a href={t.url} target="_blank" rel="noreferrer" className="break">
+                          {t.url}
+                        </a>
+                        <div className="small muted">
+                          {t.words.toLocaleString()} words, <MethodTag method={t.method as Method} />
+                          {t.error && <span className="text-error"> {t.error}</span>}
+                          {t.missing.length > 0 && (
+                            <span className="text-error"> Missing: “{t.missing.join('”, “')}”</span>
+                          )}
+                        </div>
                       </div>
                     </li>
                   ))}

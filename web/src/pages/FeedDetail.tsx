@@ -1,3 +1,4 @@
+import { Bug, ExternalLink, RefreshCw, RotateCcw, Save, Trash2 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api, useResource, type ArticleEntry, type FeedSummary, type FetchEntry } from '../api.ts';
 import { FILTER_HELP, FilterFields, OutputFields } from '../components/FeedOptionsFields.tsx';
@@ -62,10 +63,12 @@ export function FeedDetail({ id }: { id: string }) {
         </div>
         <div className="actions">
           <button type="button" className="button" disabled={action.busy !== null} onClick={fetchNow}>
+            <RefreshCw className={action.busy === 'refresh' ? 'spin' : undefined} aria-hidden />
             {action.busy === 'refresh' ? 'Fetching…' : 'Fetch now'}
           </button>
           {failed > 0 && (
             <button type="button" className="button" disabled={action.busy !== null} onClick={retryFailed}>
+              <RotateCcw aria-hidden />
               {action.busy === 'retry' ? 'Retrying…' : `Retry ${failed} failed`}
             </button>
           )}
@@ -120,6 +123,7 @@ export function FeedDetail({ id }: { id: string }) {
                 })
               }
             >
+              <Trash2 aria-hidden />
               Remove feed
             </button>{' '}
             <button type="button" className="button button-quiet" onClick={() => setConfirmDelete(false)}>
@@ -128,6 +132,7 @@ export function FeedDetail({ id }: { id: string }) {
           </p>
         ) : (
           <button type="button" className="button button-quiet" onClick={() => setConfirmDelete(true)}>
+            <Trash2 aria-hidden />
             Remove feed…
           </button>
         )}
@@ -282,12 +287,15 @@ function ArticleDrawer({
           )}
           <div className="actions">
             <a className="button" href={article.url} target="_blank" rel="noreferrer">
+              <ExternalLink aria-hidden />
               Open original
             </a>
             <Link className="button" href={`/test?url=${encodeURIComponent(article.url)}`}>
+              <Bug aria-hidden />
               Debug extraction
             </Link>
             <button type="button" className="button" disabled={action.busy !== null} onClick={fetchAgain}>
+              <RefreshCw className={action.busy ? 'spin' : undefined} aria-hidden />
               {action.busy ? 'Fetching…' : 'Fetch again'}
             </button>
           </div>
@@ -389,6 +397,7 @@ function FeedSettings({ feed, onSaved }: { feed: FeedSummary; onSaved: () => voi
 
       <div className="settings-footer">
         <button type="submit" className="button button-primary" disabled={action.busy !== null}>
+          <Save aria-hidden />
           {action.busy ? 'Saving…' : 'Save settings'}
         </button>
       </div>

@@ -1,3 +1,4 @@
+import { Check, CircleAlert, CircleCheck, CircleX, Clock, Copy, History, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FeedStatus, FetchStatus, Method } from '../api.ts';
 
@@ -45,10 +46,19 @@ const STATUS_LABEL: Record<FeedStatus | FetchStatus, string> = {
   pending: 'Waiting for first fetch',
 };
 
+const STATUS_ICON: Record<FeedStatus | FetchStatus, LucideIcon> = {
+  ok: CircleCheck,
+  not_modified: CircleCheck,
+  stale: History,
+  error: CircleX,
+  pending: Clock,
+};
+
 export function StatusBadge({ status }: { status: FeedStatus | FetchStatus }) {
+  const Icon = STATUS_ICON[status];
   return (
     <span className={`badge badge-${status}`}>
-      <span className="badge-dot" aria-hidden="true" />
+      <Icon aria-hidden size={15} />
       {STATUS_LABEL[status]}
     </span>
   );
@@ -166,6 +176,13 @@ export function CopyButton({
   };
   return (
     <button type="button" className={className} onClick={copy} title={state === 'manual' ? value : undefined}>
+      {state === 'copied' ? (
+        <Check aria-hidden />
+      ) : state === 'manual' ? (
+        <CircleAlert aria-hidden />
+      ) : (
+        <Copy aria-hidden />
+      )}
       {state === 'copied' ? 'Copied' : state === 'manual' ? 'Select and copy manually' : label}
     </button>
   );
@@ -220,8 +237,8 @@ export function Drawer({
       <div className="drawer-inner">
         <header className="drawer-head">
           <h2>{title}</h2>
-          <button type="button" className="button button-quiet" onClick={onClose}>
-            Close
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
+            <X aria-hidden />
           </button>
         </header>
         {children}
