@@ -47,12 +47,12 @@ export function createFeed(
   title: string | null = null,
 ): FeedRow {
   if (getFeedByUrl(url)) throw new FeedConflictError(`A feed for ${url} already exists`);
-  db.prepare('DELETE FROM removed_feeds WHERE url = ?').run(url);
   const label = name ?? title;
   const slug = uniqueSlug(label ? slugify(label) : slugFromUrl(url), slugTaken(0));
   const result = db
     .prepare('INSERT INTO feeds(url, slug, slug_locked, name, options, created_at) VALUES(?, ?, ?, ?, ?, ?)')
     .run(url, slug, label ? 1 : 0, name, JSON.stringify(options), Date.now());
+  forgetRemoved(url);
   return getFeed(Number(result.lastInsertRowid))!;
 }
 
@@ -62,6 +62,10 @@ export function deleteFeed(id: number): void {
   if (!feed) return;
   db.prepare('INSERT OR REPLACE INTO removed_feeds(url, removed_at) VALUES(?, ?)').run(feed.url, Date.now());
   db.prepare('DELETE FROM feeds WHERE id = ?').run(id);
+}
+
+function forgetRemoved(url: string): void {
+  db.prepare('DELETE FROM removed_feeds WHERE url = ?').run(url);
 }
 
 export function wasRemoved(url: string): boolean {
@@ -87,6 +91,7 @@ export function updateFeed(id: number, patch: FeedPatch): FeedRow {
       patch.url,
       id,
     );
+    forgetRemoved(patch.url);
   }
   if (patch.slug !== undefined && patch.slug !== feed.slug) {
     if (!SLUG_PATTERN.test(patch.slug))

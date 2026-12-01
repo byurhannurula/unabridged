@@ -117,6 +117,8 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
     }
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : String(caught);
+    // Removed while the fetch ran: write nothing, since every row would point at a missing feed.
+    if (!getFeed(feed.id)) throw new RequestError('This feed was removed in the Unabridged dashboard.', 410);
     httpStatus = caught instanceof HttpError ? caught.status : null;
     const stale = Boolean(previous) && config.serveStale;
     markFeedFailure(feed.id, stale ? 'stale' : 'error', error);
@@ -155,6 +157,7 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
 
   // Keep the unfiltered list, so a filter change also applies when the source answers 304 Not Modified.
   const kept: Snapshot = { ...snapshot, items: snapshot.items.slice(0, config.maxItemsLimit) };
+  if (!getFeed(feed.id)) return assemble(kept, options, selfUrl, feed.name, adapter);
   markFeedSuccess(feed.id, { title: snapshot.title, siteUrl: snapshot.siteUrl, snapshot: JSON.stringify(kept) });
   const fetchId = logFetch({
     feed_id: feed.id,
