@@ -32,7 +32,8 @@ type Snapshot = Pick<ParsedFeed, 'title' | 'siteUrl' | 'description' | 'items'> 
 
 type Refreshed = { snapshot: Snapshot; name: string | null };
 
-const FEED_ACCEPT = 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5';
+export const FEED_ACCEPT =
+  'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5';
 const refreshing = new Map<number, Promise<Refreshed>>();
 
 /**

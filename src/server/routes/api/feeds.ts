@@ -1,9 +1,10 @@
 import { Hono } from 'hono';
 import { sql, type FeedRow, type FetchRow } from '../../db.ts';
-import { parseOpml } from '../../feed/opml.ts';
+import { buildOpml, parseOpml, rewriteOpml, type ImportCandidate } from '../../feed/opml.ts';
 import { baseUrl, readerUrl } from '../../links.ts';
 import { extractAndStore } from '../../service/articles.ts';
 import { serveFeed } from '../../service/feeds.ts';
+import { probeFeed } from '../../service/probe.ts';
 import { normalizeFilters, type FeedFilters } from '../../service/filters.ts';
 import { normalizeUrl, parseOptions, storedOptions, type FeedOptions } from '../../service/options.ts';
 import { resolveSource } from '../../sources/resolve.ts';
@@ -94,7 +95,7 @@ feeds.post('/', async (c) => {
   return c.json(summarize(getFeed(feed.id)!, baseUrl(c.req.url)), 201);
 });
 
-feeds.get('/:id', (c) => {
+feeds.get('/:id{[0-9]+}', (c) => {
   const row = feedOr404(c.req.param('id'));
   const fetches = sql('SELECT * FROM fetches WHERE feed_id = ? ORDER BY started_at DESC LIMIT 100').all(
     row.id,
@@ -141,26 +142,91 @@ feeds.delete('/:id', (c) => {
 export type ImportResult = {
   title: string | null;
   source: string;
-  status: 'added' | 'exists' | 'skipped';
+  /** full-text: the feed already carries whole articles, so the file keeps pointing at the source. */
+  status: 'added' | 'exists' | 'skipped' | 'failed' | 'full-text';
   slug?: string;
+  /** The address the rewritten OPML uses for this feed. */
+  address?: string;
+  error?: string;
 };
 
-feeds.post('/import', async (c) => {
-  const { opml } = (await c.req.json()) as { opml: string };
-  const own = new URL(baseUrl(c.req.url));
-  const defaults = parseOptions({});
-  const results: ImportResult[] = parseOpml(opml).map((entry) => {
-    const source = new URL(entry.source);
-    if (source.host === own.host && source.pathname.startsWith('/f/')) {
-      return { title: entry.title, source: entry.source, status: 'skipped' };
+type ImportBody = { opml: string; check?: boolean; keepFullText?: boolean };
+
+type ImportContext = {
+  base: string;
+  own: URL;
+  check: boolean;
+  keepFullText: boolean;
+  /** Address in the file -> address to write back. */
+  replace: Map<string, string>;
+};
+
+async function importEntry(entry: ImportCandidate, ctx: ImportContext): Promise<ImportResult> {
+  const result: ImportResult = { title: entry.title, source: entry.source, status: 'skipped' };
+  const source = new URL(entry.source);
+  if (source.host === ctx.own.host && source.pathname.startsWith('/f/')) return result;
+  const existing = getFeedByUrl(entry.source);
+  if (existing) {
+    result.status = 'exists';
+    result.slug = existing.slug;
+    result.address = readerUrl(existing, ctx.base);
+    ctx.replace.set(entry.original, result.address);
+    return result;
+  }
+  if (ctx.check) {
+    const probe = await probeFeed(entry.source);
+    if (!probe.ok) {
+      result.status = 'failed';
+      result.error = probe.error;
+      return result;
     }
-    const existing = getFeedByUrl(entry.source);
-    if (existing) return { title: entry.title, source: entry.source, status: 'exists', slug: existing.slug };
-    // Keep the name the reader showed; it also gives a readable slug.
-    const feed = createFeed(entry.source, entry.options ?? defaults, entry.title);
-    return { title: entry.title, source: entry.source, status: 'added', slug: feed.slug };
+    if (probe.fullText && ctx.keepFullText) {
+      // An old full-text wrapper is no longer needed; point straight at the source.
+      if (entry.original !== entry.source) ctx.replace.set(entry.original, entry.source);
+      result.status = 'full-text';
+      result.address = entry.source;
+      return result;
+    }
+  }
+  // Another entry for the same source may have added it while this one was being checked.
+  const feed = getFeedByUrl(entry.source) ?? createFeed(entry.source, entry.options ?? parseOptions({}), entry.title);
+  result.status = 'added';
+  result.slug = feed.slug;
+  result.address = readerUrl(feed, ctx.base);
+  ctx.replace.set(entry.original, result.address);
+  return result;
+}
+
+/**
+ * Add the feeds of an OPML file and return the same file with each working feed pointing here. With `check`,
+ * each new feed is loaded once first: one that fails is not added and keeps its old address in the file.
+ */
+feeds.post('/import', async (c) => {
+  const { opml, check = true, keepFullText = true } = (await c.req.json()) as ImportBody;
+  const base = baseUrl(c.req.url);
+  const ctx: ImportContext = { base, own: new URL(base), check, keepFullText, replace: new Map() };
+  const entries = parseOpml(opml);
+  const results = await Promise.all(entries.map((entry) => importEntry(entry, ctx)));
+  // Several outlines can share one source; the table lists it once.
+  const unique = [...new Map(results.map((r) => [r.source, r])).values()];
+  return c.json({ results: unique, opml: rewriteOpml(opml, ctx.replace) });
+});
+
+/** Every feed with its Unabridged address, to import into a reader in one step. */
+feeds.get('/export.opml', (c) => {
+  const base = baseUrl(c.req.url);
+  const body = buildOpml(
+    'Unabridged feeds',
+    listFeeds().map((row) => ({
+      title: row.name ?? row.title ?? row.url,
+      xmlUrl: readerUrl(row, base),
+      htmlUrl: row.site_url,
+    })),
+  );
+  return c.body(body, 200, {
+    'content-type': 'text/x-opml; charset=utf-8',
+    'content-disposition': 'attachment; filename="unabridged.opml"',
   });
-  return c.json(results);
 });
 
 /** Find feeds behind whatever was pasted: a feed, a site, a YouTube channel, a GitHub repo… */

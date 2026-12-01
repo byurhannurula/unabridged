@@ -1,6 +1,16 @@
-import { ArrowUpRight, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
+import { ArrowUpRight, Download, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
 import { useId, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { api, useResource, type Candidate, type FeedOptions, type FeedSummary, type ImportResult } from '../api.ts';
+import {
+  api,
+  apiText,
+  downloadText,
+  useResource,
+  type Candidate,
+  type FeedOptions,
+  type FeedSummary,
+  type ImportResponse,
+  type ImportResult,
+} from '../api.ts';
 import { FeedOptionsFields } from '../components/FeedOptionsFields.tsx';
 import { FeedSettings } from '../components/FeedSettings.tsx';
 import { PublicUrlNotice } from '../components/PublicUrlNotice.tsx';
@@ -131,6 +141,19 @@ export function Feeds() {
               onChange={(e) => setQuery(e.target.value)}
             />
             <CopyButton value={allAddresses} label="Copy all addresses" />
+            <button
+              type="button"
+              className="button"
+              disabled={rowAction.busy !== null}
+              onClick={() =>
+                rowAction.run('export', async () => {
+                  downloadText('unabridged.opml', await apiText('/feeds/export.opml'));
+                })
+              }
+            >
+              <Download aria-hidden />
+              Export OPML
+            </button>
           </div>
         </div>
       )}
@@ -404,12 +427,17 @@ const IMPORT_LABEL: Record<ImportResult['status'], string> = {
   added: 'Added',
   exists: 'Already here',
   skipped: 'Skipped, already an Unabridged address',
+  failed: 'Not added: the feed did not load. The file keeps the old address.',
+  'full-text': 'Not added: the feed already has the full text. The file points at the feed itself.',
 };
 
 function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: () => void; onImported: () => void }) {
   const [opml, setOpml] = useState('');
-  const [results, setResults] = useState<ImportResult[] | null>(null);
+  const [check, setCheck] = useState(true);
+  const [keepFullText, setKeepFullText] = useState(true);
+  const [imported, setImported] = useState<ImportResponse | null>(null);
   const action = useAction();
+  const checkId = useId();
 
   const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -419,20 +447,28 @@ function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: ()
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void action.run('import', async () => {
-      const imported = await api<ImportResult[]>('/feeds/import', { method: 'POST', json: { opml } });
-      setResults(imported);
+      const response = await api<ImportResponse>('/feeds/import', {
+        method: 'POST',
+        json: { opml, check, keepFullText },
+      });
+      setImported(response);
       onImported();
-      const added = imported.filter((r) => r.status === 'added').length;
-      return `Added ${added} of ${imported.length} feeds. They fetch on the first reader request, or when you press Fetch now.`;
+      const { results } = response;
+      const count = (status: ImportResult['status']) => results.filter((r) => r.status === status).length;
+      const failed = count('failed');
+      return `Added ${count('added')} of ${results.length} feeds.${failed ? ` ${failed} did not load and were not added.` : ''}`;
     });
   };
+
+  const results = imported?.results ?? [];
 
   return (
     <Drawer open={open} onClose={onClose} title="Import feeds">
       <form id="import-form" className="form" onSubmit={submit}>
         <p className="muted">
-          Export OPML from your feed reader and load it here. Addresses like <code>…/makefulltextfeed.php?url=…</code>{' '}
-          from any Full-Text RSS server become their source feed, with the same options.
+          Load the OPML export of your feed reader. Each feed is added here, and you get the same file back with the
+          addresses changed to Unabridged, to import into your reader again. Addresses like{' '}
+          <code>…/makefulltextfeed.php?url=…</code> from any Full-Text RSS server become their source feed.
         </p>
         <label className="field">
           <span className="field-label">OPML file</span>
@@ -440,10 +476,31 @@ function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: ()
         </label>
         <label className="field">
           <span className="field-label">Or paste the OPML</span>
-          <textarea rows={8} value={opml} onChange={(e) => setOpml(e.target.value)} spellCheck={false} />
+          <textarea rows={6} value={opml} onChange={(e) => setOpml(e.target.value)} spellCheck={false} />
+        </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={check}
+            onChange={(e) => setCheck(e.target.checked)}
+            aria-describedby={checkId}
+          />
+          Load each new feed first, and add only the ones that work
+        </label>
+        <span id={checkId} className="small muted">
+          This takes longer, about one second per site. A feed that fails keeps its old address in the file.
+        </span>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={keepFullText}
+            disabled={!check}
+            onChange={(e) => setKeepFullText(e.target.checked)}
+          />
+          Leave out feeds that already have the full text
         </label>
       </form>
-      {results && results.length > 0 && (
+      {results.length > 0 && (
         <div className="table-wrap import-results">
           <table className="table">
             <thead>
@@ -460,7 +517,8 @@ function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: ()
                     <div className="small muted break">{r.source}</div>
                   </td>
                   <td>
-                    {IMPORT_LABEL[r.status]}
+                    <span className={r.status === 'failed' ? 'text-error' : undefined}>{IMPORT_LABEL[r.status]}</span>
+                    {r.error && <div className="small muted break">{r.error}</div>}
                     {r.slug && <div className="small muted">/f/{r.slug}</div>}
                   </td>
                 </tr>
@@ -469,8 +527,19 @@ function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: ()
           </table>
         </div>
       )}
-      {results && <p className="muted small">Next: copy each feed’s address from the list into your reader.</p>}
+      {imported && (
+        <p className="muted small">
+          Next: download the changed file and import it into your reader. Then remove the old subscriptions there, or
+          your reader shows each feed twice.
+        </p>
+      )}
       <div className="drawer-footer">
+        {imported && (
+          <button type="button" className="button" onClick={() => downloadText('feeds-unabridged.opml', imported.opml)}>
+            <Download aria-hidden />
+            Download changed OPML
+          </button>
+        )}
         <button
           type="submit"
           form="import-form"
@@ -478,7 +547,7 @@ function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: ()
           disabled={action.busy !== null || !opml.trim()}
         >
           <Upload aria-hidden />
-          {action.busy ? 'Importing…' : 'Import feeds'}
+          {action.busy ? (check ? 'Checking feeds…' : 'Importing…') : 'Import feeds'}
         </button>
       </div>
     </Drawer>

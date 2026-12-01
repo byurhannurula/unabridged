@@ -56,3 +56,52 @@ export function parseOpml(xml: string): ImportCandidate[] {
   }
   return candidates;
 }
+
+const XML_ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+
+function decodeAttr(value: string): string {
+  return value.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
+    if (code[0] === '#') {
+      const n = code[1].toLowerCase() === 'x' ? Number.parseInt(code.slice(2), 16) : Number(code.slice(1));
+      return Number.isFinite(n) ? String.fromCodePoint(n) : match;
+    }
+    return XML_ENTITIES[code.toLowerCase()] ?? match;
+  });
+}
+
+function escapeAttr(value: string): string {
+  return value.replace(/[&<>"']/g, (c) => `&${Object.keys(XML_ENTITIES).find((k) => XML_ENTITIES[k] === c)};`);
+}
+
+/**
+ * Swap feed addresses in an OPML file and leave everything else as it was: folders, names, order and
+ * the reader's own attributes. `replace` maps an address as read from the file to its new address.
+ */
+export function rewriteOpml(xml: string, replace: Map<string, string>): string {
+  return xml.replace(
+    /(\bxmlUrl\s*=\s*)(["'])((?:(?!\2)[\s\S])*)\2/g,
+    (match, prefix: string, quote: string, raw: string) => {
+      const next = replace.get(decodeAttr(raw).trim());
+      return next ? `${prefix}${quote}${escapeAttr(next)}${quote}` : match;
+    },
+  );
+}
+
+export function buildOpml(title: string, feeds: { title: string; xmlUrl: string; htmlUrl: string | null }[]): string {
+  const lines = feeds.map(
+    (f) =>
+      `    <outline type="rss" text="${escapeAttr(f.title)}" title="${escapeAttr(f.title)}" xmlUrl="${escapeAttr(f.xmlUrl)}"${
+        f.htmlUrl ? ` htmlUrl="${escapeAttr(f.htmlUrl)}"` : ''
+      }/>`,
+  );
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<opml version="2.0">',
+    `  <head><title>${escapeAttr(title)}</title></head>`,
+    '  <body>',
+    ...lines,
+    '  </body>',
+    '</opml>',
+    '',
+  ].join('\n');
+}

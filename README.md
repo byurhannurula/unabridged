@@ -40,6 +40,8 @@ It replaces the [FiveFilters Full-Text RSS](https://www.fivefilters.org/full-tex
 - **Light on your reader.** Feeds are gzip-compressed, and a reader that asks again gets `304 Not Modified` when
   nothing changed.
 - **Filters per feed.** Keep or drop items by keyword or age, before any page is fetched.
+- **OPML in and out.** Import your reader's OPML; each feed is checked, and you get the same file back with the
+  working feeds pointing to Unabridged. Export all feeds as OPML at any time.
 - **A rule editor.** Test how one page is extracted, step by step, then save a custom rule for that site.
 - **Rule tests.** Run a rule's own `test_url` and `test_contains` checks from the Site rules page.
 - **More than HTML.** Links to images, audio, video and PDFs become a player or a link. A lead image is added when
@@ -76,12 +78,20 @@ docker run -d --name unabridged -p 127.0.0.1:8080:8080 -v unabridged-data:/data 
 
 To build from a checkout: `docker compose -f compose.yml -f compose.dev.yml up -d --build`.
 
-## Move from FiveFilters Full-Text RSS
+## Move your feeds over
+
+This works for plain feed addresses and for old FiveFilters Full-Text RSS addresses.
 
 1. Export OPML from your feed reader.
 2. In Unabridged, select **Import** and load the file. Each `…/makefulltextfeed.php?url=…` address, from any host,
    becomes its source feed with the same `max`, `links`, `exc` and `summary` options.
-3. Copy the new `/f/…` addresses into your reader.
+3. Unabridged loads each new feed once. A feed that does not load is not added. A feed that already has the full text
+   is left out too, because it does not need Unabridged. You can turn both checks off.
+4. Select **Download changed OPML**. It is your file, with the same folders and names, and every added feed points to
+   its `/f/…` address. Failed feeds keep their old address.
+5. Import that file into your reader, then remove the old subscriptions there, or each feed shows twice.
+
+**Export OPML** on the Feeds page gives a file with every Unabridged feed.
 
 Old `makefulltextfeed.php` and `extract.php` URLs keep working, so you can switch one feed at a time.
 

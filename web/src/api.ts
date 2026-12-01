@@ -236,6 +236,28 @@ export function useResource<T>(path: string | null, refreshMs = 0) {
 export type ImportResult = {
   title: string | null;
   source: string;
-  status: 'added' | 'exists' | 'skipped';
+  status: 'added' | 'exists' | 'skipped' | 'failed' | 'full-text';
   slug?: string;
+  /** The address the rewritten OPML uses for this feed. */
+  address?: string;
+  error?: string;
 };
+
+export type ImportResponse = { results: ImportResult[]; opml: string };
+
+/** Save text as a file through the browser's download. */
+export function downloadText(name: string, text: string, type = 'text/x-opml'): void {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** GET a text resource from the API, with the stored key. */
+export async function apiText(path: string): Promise<string> {
+  const response = await fetch(`/api${path}`, { headers: { 'x-api-key': apiKey() } });
+  if (!response.ok) throw new ApiError(`Request failed: HTTP ${response.status}`, response.status);
+  return response.text();
+}
