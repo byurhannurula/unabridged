@@ -22,8 +22,10 @@ function errorStatus(error: unknown): Status {
   return error instanceof RequestError ? (error.status as Status) : 500;
 }
 
+// The self link ends up in readers and shared OPML files, so it must not carry the API key.
 function selfUrl(c: Context): string {
   const url = new URL(c.req.url);
+  url.searchParams.delete('key');
   return `${baseUrl(c.req.url)}${url.pathname}${url.search}`;
 }
 

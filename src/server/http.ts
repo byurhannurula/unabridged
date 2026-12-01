@@ -46,19 +46,27 @@ class Limiter {
   constructor(max: number) {
     this.max = max;
   }
+  /** True when nothing runs or waits, so the limiter can be dropped. */
+  get idle(): boolean {
+    return this.active === 0 && this.queue.length === 0;
+  }
   async run<T>(task: () => Promise<T>): Promise<T> {
+    // A released slot goes straight to the next waiter, so a new caller cannot take it in between.
     if (this.active >= this.max) await new Promise<void>((resolve) => this.queue.push(resolve));
-    this.active++;
+    else this.active++;
     try {
       return await task();
     } finally {
-      this.active--;
-      this.queue.shift()?.();
+      const next = this.queue.shift();
+      if (next) next();
+      else this.active--;
     }
   }
 }
 
 const globalLimiter = new Limiter(config.concurrency);
+const lastStart = new Map<string, number>();
+const cooldownUntil = new Map<string, number>();
 const hostLimiters = new Map<string, Limiter>();
 
 function hostLimiter(host: string): Limiter {
@@ -69,6 +77,16 @@ function hostLimiter(host: string): Limiter {
   }
   return limiter;
 }
+
+/** Forget hosts with no work and no pending delay, so the maps do not grow with every site ever seen. */
+function forgetIdleHosts(): void {
+  const now = Date.now();
+  for (const [host, limiter] of hostLimiters) if (limiter.idle) hostLimiters.delete(host);
+  for (const [host, at] of lastStart) if (at + config.perHostDelayMs < now) lastStart.delete(host);
+  for (const [host, until] of cooldownUntil) if (until < now) cooldownUntil.delete(host);
+}
+
+setInterval(forgetIdleHosts, 10 * 60_000).unref();
 
 const CHARSET_META = /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i;
 
@@ -120,14 +138,15 @@ export type FetchOptions = {
 const MAX_REDIRECTS = 5;
 
 async function attempt(url: string, options: FetchOptions): Promise<FetchResult> {
-  const headers: Record<string, string> = {
+  const baseHeaders: Record<string, string> = {
     'user-agent': config.userAgent,
     accept: options.accept ?? 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'accept-language': 'en-US,en;q=0.9',
-    ...lowerKeys(options.headers ?? {}),
   };
+  const headers: Record<string, string> = { ...baseHeaders, ...lowerKeys(options.headers ?? {}) };
   if (options.etag) headers['if-none-match'] = options.etag;
   if (options.lastModified) headers['if-modified-since'] = options.lastModified;
+  const ruleHeaders = Object.keys(lowerKeys(options.headers ?? {}));
 
   // Follow redirects by hand, so every hop passes the private-address check.
   const signal = AbortSignal.timeout(config.fetchTimeoutMs);
@@ -150,7 +169,13 @@ async function attempt(url: string, options: FetchOptions): Promise<FetchResult>
     if (response.status < 300 || response.status >= 400 || response.status === 304 || !location) break;
     await response.body?.cancel();
     if (hop >= MAX_REDIRECTS) throw new HttpError(`Too many redirects (over ${MAX_REDIRECTS})`, response.status);
-    current = new URL(location, current).href;
+    const next = new URL(location, current);
+    // Headers from a site rule (often a cookie) are for that site only; fetch() does the same for credentials.
+    if (next.origin !== new URL(current).origin) {
+      for (const name of [...ruleHeaders, 'cookie', 'authorization']) delete headers[name];
+      Object.assign(headers, { ...baseHeaders, ...headers });
+    }
+    current = next.href;
   }
   const contentType = response.headers.get('content-type') ?? '';
   if (response.status === 304) {
@@ -210,9 +235,6 @@ function isRetryable(error: unknown): boolean {
   if (!(error instanceof HttpError) || error.blocked) return false;
   return error.status === null || error.status >= 500;
 }
-
-const lastStart = new Map<string, number>();
-const cooldownUntil = new Map<string, number>();
 
 function retryAfterMs(headers: Headers | undefined): number {
   const raw = headers?.get('retry-after');

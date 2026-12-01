@@ -140,6 +140,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Sent on `window` when any request gets a 401, so the app can ask for the key again. */
+export const LOCKED_EVENT = 'unabridged:locked';
+
 export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const headers: Record<string, string> = { 'x-api-key': apiKey() };
   let body = init.body;
@@ -158,6 +161,7 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     // fetch() only rejects when no response arrived at all.
     throw new ApiError('Cannot reach the Unabridged server. Check that it is running, then reload the page.', 0);
   }
+  if (response.status === 401) window.dispatchEvent(new Event(LOCKED_EVENT));
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
     throw new ApiError(
@@ -170,7 +174,8 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
 type AsyncState<T> = { key: string; data: T | null; error: string | null };
 
 /**
- * Run `load` whenever `key` changes, and again on `reload()` or every `refreshMs` while the tab is visible.
+ * Run `load` whenever `key` changes, and again on `reload()` or every `refreshMs` while the tab is visible
+ * (and at once when it becomes visible again).
  * A null key means "nothing to load". Data from an older key is never returned for a newer one.
  */
 export function useAsync<T>(key: string | null, load: () => Promise<T>, refreshMs = 0) {
@@ -202,7 +207,15 @@ export function useAsync<T>(key: string | null, load: () => Promise<T>, refreshM
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') setVersion((n) => n + 1);
     }, refreshMs);
-    return () => clearInterval(timer);
+    // Hidden tabs skip ticks, so catch up as soon as the tab is back instead of at the next tick.
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setVersion((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [key, refreshMs]);
 
   const reload = useCallback(() => setVersion((n) => n + 1), []);

@@ -58,6 +58,7 @@ export function Rules() {
   // An edited draft belongs to one file; switching files drops it.
   const [draft, setDraft] = useState<{ key: string; text: string } | null>(null);
   const [newName, setNewName] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const action = useAction();
 
   const key = selected ? `${selected.source}/${selected.name}` : null;
@@ -82,6 +83,7 @@ export function Rules() {
 
   const select = (next: Selected) => {
     setDraft(null);
+    setConfirmDelete(false);
     setTests(null);
     setPageTest(null);
     setPageUrl('');
@@ -110,6 +112,7 @@ export function Rules() {
     action.run('delete', async () => {
       await api(`/rules/custom/${name}`, { method: 'DELETE' });
       setSelected(null);
+      setConfirmDelete(false);
       reload();
       return `Deleted custom rule ${name}. The standard rule applies again, if there is one.`;
     });
@@ -208,24 +211,53 @@ export function Rules() {
               />
               <div className="actions">
                 {selected.source === 'standard' ? (
-                  <button type="button" className="button button-primary" onClick={() => save(selected.name)}>
+                  <button
+                    type="button"
+                    className="button button-primary"
+                    disabled={action.busy !== null}
+                    onClick={() => save(selected.name)}
+                  >
                     <CopyPlus aria-hidden />
                     Copy to custom and edit
                   </button>
                 ) : (
                   <>
-                    <button type="button" className="button button-primary" onClick={() => save(selected.name)}>
-                      <Save aria-hidden />
-                      Save rule
-                    </button>
                     <button
                       type="button"
-                      className="button button-quiet button-destructive"
-                      onClick={() => remove(selected.name)}
+                      className="button button-primary"
+                      disabled={action.busy !== null}
+                      onClick={() => save(selected.name)}
                     >
-                      <Trash2 aria-hidden />
-                      Delete custom rule
+                      <Save aria-hidden />
+                      {action.busy === 'save' ? 'Saving…' : 'Save rule'}
                     </button>
+                    {confirmDelete ? (
+                      <span className="actions">
+                        Delete this rule?
+                        <button
+                          type="button"
+                          className="button button-danger"
+                          disabled={action.busy !== null}
+                          onClick={() => remove(selected.name)}
+                        >
+                          <Trash2 aria-hidden />
+                          {action.busy === 'delete' ? 'Deleting…' : 'Delete'}
+                        </button>
+                        <button type="button" className="button button-quiet" onClick={() => setConfirmDelete(false)}>
+                          Keep it
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="button button-quiet button-destructive"
+                        disabled={action.busy !== null}
+                        onClick={() => setConfirmDelete(true)}
+                      >
+                        <Trash2 aria-hidden />
+                        Delete custom rule…
+                      </button>
+                    )}
                   </>
                 )}
                 {testUrls.length > 0 && (

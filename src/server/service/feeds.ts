@@ -1,16 +1,17 @@
 import { config } from '../config.ts';
 import type { FeedRow } from '../db.ts';
-import { applyLinkMode } from '../extract/clean.ts';
+import { applyLinkMode, sanitizeHtml } from '../extract/clean.ts';
 import { FeedParseError, parseFeed, type FeedItem, type ParsedFeed } from '../feed/parse.ts';
 import type { OutputFeed, OutputItem } from '../feed/render.ts';
 import { httpGet, HttpError, type FetchResult } from '../http.ts';
 import { checkFeedAlert } from '../notify.ts';
-import { getArticle, isDue } from '../store/articles.ts';
+import { getArticle, getArticleState, isDue } from '../store/articles.ts';
 import {
   logFetch,
   markFeedFailure,
   markFeedSuccess,
   createFeed,
+  feedExists,
   getFeed,
   getFeedByUrl,
   recordRequest,
@@ -24,18 +25,40 @@ import { extractAndStore, type ExtractJob } from './articles.ts';
 import { itemPasses } from './filters.ts';
 import { normalizeUrl, RequestError, storedOptions, type FeedOptions } from './options.ts';
 
-type Snapshot = Pick<ParsedFeed, 'title' | 'siteUrl' | 'description' | 'items'>;
+type Snapshot = Pick<ParsedFeed, 'title' | 'siteUrl' | 'description' | 'items'> & {
+  /** Set once the item HTML went through the sanitizer; older stored snapshots lack it. */
+  clean?: true;
+};
+
+type Refreshed = { snapshot: Snapshot; name: string | null };
 
 const FEED_ACCEPT = 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5';
-const refreshing = new Map<number, Promise<OutputFeed>>();
+const refreshing = new Map<number, Promise<Refreshed>>();
 
-/** Build the full-text version of a stored feed. Concurrent requests for one feed share one refresh. */
-export function serveFeed(feed: FeedRow, selfUrl: string, trigger: Trigger = 'request'): Promise<OutputFeed> {
-  const running = refreshing.get(feed.id);
-  if (running) return running;
-  const task = refresh(feed, storedOptions(feed.options), selfUrl, trigger).finally(() => refreshing.delete(feed.id));
-  refreshing.set(feed.id, task);
-  return task;
+/**
+ * Build the full-text version of a stored feed. Concurrent requests for one feed share one refresh, and each
+ * builds its own output, so every caller gets its own options and self link.
+ */
+export async function serveFeed(feed: FeedRow, selfUrl: string, trigger: Trigger = 'request'): Promise<OutputFeed> {
+  const options = storedOptions(feed.options);
+  let task = refreshing.get(feed.id);
+  if (!task) {
+    task = refresh(feed, options, trigger).finally(() => refreshing.delete(feed.id));
+    refreshing.set(feed.id, task);
+  }
+  const { snapshot, name } = await task;
+  return assemble(snapshot, options, selfUrl, name, adapterFor(feed.url));
+}
+
+/** Feed HTML goes to readers as is, and some readers run what they get, so clean it like extracted pages. */
+function sanitizeSnapshot(snapshot: Snapshot): Snapshot {
+  if (snapshot.clean) return snapshot;
+  const items = snapshot.items.map((item) => ({
+    ...item,
+    content: item.content ? sanitizeHtml(item.content, item.url) : item.content,
+    summary: item.summary ? sanitizeHtml(item.summary, item.url) : item.summary,
+  }));
+  return { ...snapshot, items, clean: true };
 }
 
 /**
@@ -84,12 +107,13 @@ async function waitUpTo(task: Promise<unknown>, ms: number): Promise<void> {
 }
 
 function countFailed(items: FeedItem[]): number {
-  return items.filter((item) => getArticle(item.url)?.status === 'failed').length;
+  return items.filter((item) => getArticleState(item.url)?.status === 'failed').length;
 }
 
-async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, trigger: Trigger): Promise<OutputFeed> {
+async function refresh(feed: FeedRow, options: FeedOptions, trigger: Trigger): Promise<Refreshed> {
   const started = Date.now();
-  const previous = feed.snapshot ? (JSON.parse(feed.snapshot) as Snapshot) : null;
+  const stored = feed.snapshot ? (JSON.parse(feed.snapshot) as Snapshot) : null;
+  const previous = stored ? sanitizeSnapshot(stored) : null;
   let snapshot: Snapshot;
   let pageHtml: string | undefined;
   let status: 'ok' | 'not_modified' = 'ok';
@@ -113,12 +137,13 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
         if (!(error instanceof FeedParseError) || !/html/i.test(response.contentType)) throw error;
         ({ snapshot, html: pageHtml } = pageAsFeed(response));
       }
+      snapshot = sanitizeSnapshot(snapshot);
       saveValidators(feed.id, response.headers.get('etag'), response.headers.get('last-modified'));
     }
   } catch (caught) {
     const error = caught instanceof Error ? caught.message : String(caught);
     // Removed while the fetch ran: write nothing, since every row would point at a missing feed.
-    if (!getFeed(feed.id)) throw new RequestError('This feed was removed in the Unabridged dashboard.', 410);
+    if (!feedExists(feed.id)) throw new RequestError('This feed was removed in the Unabridged dashboard.', 410);
     httpStatus = caught instanceof HttpError ? caught.status : null;
     const stale = Boolean(previous) && config.serveStale;
     markFeedFailure(feed.id, stale ? 'stale' : 'error', error);
@@ -135,7 +160,7 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
       trigger,
     });
     void checkFeedAlert(feed.id);
-    if (stale && previous) return assemble(previous, options, selfUrl, feed.name, adapterFor(feed.url));
+    if (stale && previous) return { snapshot: previous, name: feed.name };
     if (caught instanceof HttpError && caught.blocked) throw new RequestError(error, 403);
     throw new RequestError(`Could not load source: ${error}`, httpStatus && httpStatus < 500 ? 502 : 504);
   }
@@ -143,7 +168,7 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
   const adapter = adapterFor(feed.url);
   const items = select(snapshot.items, options, adapter);
   const jobs: ExtractJob[] = items
-    .filter((item) => adapter.extract && !adapter.content(item) && isDue(getArticle(item.url)))
+    .filter((item) => adapter.extract && !adapter.content(item) && isDue(getArticleState(item.url)))
     .map((item) => ({
       url: item.url,
       feedId: feed.id,
@@ -157,8 +182,14 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
 
   // Keep the unfiltered list, so a filter change also applies when the source answers 304 Not Modified.
   const kept: Snapshot = { ...snapshot, items: snapshot.items.slice(0, config.maxItemsLimit) };
-  if (!getFeed(feed.id)) return assemble(kept, options, selfUrl, feed.name, adapter);
-  markFeedSuccess(feed.id, { title: snapshot.title, siteUrl: snapshot.siteUrl, snapshot: JSON.stringify(kept) });
+  if (!feedExists(feed.id)) return { snapshot: kept, name: feed.name };
+  // After 304 the stored copy is still right, unless it predates the sanitizer; skip rewriting it.
+  const unchanged = status === 'not_modified' && stored?.clean === true;
+  markFeedSuccess(feed.id, {
+    title: snapshot.title,
+    siteUrl: snapshot.siteUrl,
+    snapshot: unchanged ? null : JSON.stringify(kept),
+  });
   const fetchId = logFetch({
     feed_id: feed.id,
     started_at: started,
@@ -175,7 +206,7 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
 
   // Jobs past the response budget finish in the background; record the final failure count when they do.
   void all.then(() => setFetchFailedCount(fetchId, countFailed(items)));
-  return assemble(kept, options, selfUrl, feed.name, adapter);
+  return { snapshot: kept, name: feed.name };
 }
 
 function select(items: FeedItem[], options: FeedOptions, adapter: ItemAdapter): FeedItem[] {

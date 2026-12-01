@@ -1,5 +1,5 @@
 import { ArrowUpRight, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useId, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { api, useResource, type Candidate, type FeedOptions, type FeedSummary, type ImportResult } from '../api.ts';
 import { FeedOptionsFields } from '../components/FeedOptionsFields.tsx';
 import { FeedSettings } from '../components/FeedSettings.tsx';
@@ -301,6 +301,7 @@ function AddFeed({
   const [name, setName] = useState('');
   const [options, setOptions] = useState(DEFAULT_OPTIONS);
   const action = useAction();
+  const helpId = useId();
 
   const reset = () => {
     setInput('');
@@ -352,7 +353,7 @@ function AddFeed({
               autoCapitalize="off"
               spellCheck={false}
               required
-              aria-describedby="source-help"
+              aria-describedby={helpId}
               placeholder="https://www.youtube.com/@channel or r/selfhosted"
               value={input}
               onChange={(e) => {
@@ -365,7 +366,7 @@ function AddFeed({
               {action.busy === 'find' ? 'Looking…' : 'Find feeds'}
             </button>
           </div>
-          <span id="source-help" className="small muted">
+          <span id={helpId} className="small muted">
             Also YouTube, GitHub, Reddit (r/name, u/name or a search address), Bluesky and Medium.
           </span>
         </label>

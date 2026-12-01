@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { db, type FeedRow, type FetchRow } from '../../db.ts';
+import { sql, type FeedRow, type FetchRow } from '../../db.ts';
 import { parseOpml } from '../../feed/opml.ts';
 import { baseUrl, readerUrl } from '../../links.ts';
 import { extractAndStore } from '../../service/articles.ts';
@@ -33,12 +33,12 @@ type FeedSummary = Omit<FeedRow, 'snapshot' | 'etag' | 'last_modified' | 'option
 
 function summarize(row: FeedRow, base: string): FeedSummary {
   const { snapshot: _s, etag: _e, last_modified: _l, ...rest } = row;
-  const recent = db
-    .prepare('SELECT status, started_at, items_failed FROM fetches WHERE feed_id = ? ORDER BY started_at DESC LIMIT 24')
-    .all(row.id) as FeedSummary['recent'];
-  const counts = db
-    .prepare(`SELECT SUM(status = 'ok') AS ok, SUM(status = 'failed') AS failed FROM articles WHERE feed_id = ?`)
-    .get(row.id) as { ok: number | null; failed: number | null };
+  const recent = sql(
+    'SELECT status, started_at, items_failed FROM fetches WHERE feed_id = ? ORDER BY started_at DESC LIMIT 24',
+  ).all(row.id) as FeedSummary['recent'];
+  const counts = sql(
+    `SELECT SUM(status = 'ok') AS ok, SUM(status = 'failed') AS failed FROM articles WHERE feed_id = ?`,
+  ).get(row.id) as { ok: number | null; failed: number | null };
   return {
     ...rest,
     options: storedOptions(row.options),
@@ -96,16 +96,14 @@ feeds.post('/', async (c) => {
 
 feeds.get('/:id', (c) => {
   const row = feedOr404(c.req.param('id'));
-  const fetches = db
-    .prepare('SELECT * FROM fetches WHERE feed_id = ? ORDER BY started_at DESC LIMIT 100')
-    .all(row.id) as FetchRow[];
-  const articles = db
-    .prepare(
-      `SELECT url, title, author, published, method, rule_file, status, error, http_status, word_count, pages,
+  const fetches = sql('SELECT * FROM fetches WHERE feed_id = ? ORDER BY started_at DESC LIMIT 100').all(
+    row.id,
+  ) as FetchRow[];
+  const articles = sql(
+    `SELECT url, title, author, published, method, rule_file, status, error, http_status, word_count, pages,
               fetched_at, duration_ms, attempts, next_retry_at
        FROM articles WHERE feed_id = ? ORDER BY fetched_at DESC LIMIT 200`,
-    )
-    .all(row.id);
+  ).all(row.id);
   return c.json({ feed: summarize(row, baseUrl(c.req.url)), fetches, articles });
 });
 

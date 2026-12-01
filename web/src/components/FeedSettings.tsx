@@ -1,5 +1,5 @@
 import { Save } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { api, type FeedSummary } from '../api.ts';
 import { useAction } from '../hooks.ts';
 import { FILTER_HELP, FilterFields, OutputFields } from './FeedOptionsFields.tsx';
@@ -22,6 +22,7 @@ export function FeedSettings({
   const [url, setUrl] = useState(feed.url);
   const [options, setOptions] = useState(feed.options);
   const action = useAction();
+  const uid = useId();
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -34,9 +35,9 @@ export function FeedSettings({
 
   return (
     <form className={compact ? 'settings settings-compact' : 'settings'} onSubmit={submit}>
-      <section className="settings-section" aria-labelledby="settings-feed">
+      <section className="settings-section" aria-labelledby={`${uid}-settings-feed`}>
         <div className="settings-intro">
-          <h3 id="settings-feed">Feed</h3>
+          <h3 id={`${uid}-settings-feed`}>Feed</h3>
           <p>The name and address your reader sees, and the source they come from.</p>
         </div>
         <div className="form">
@@ -57,12 +58,12 @@ export function FeedSettings({
                   value={slug}
                   pattern="[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?"
                   onChange={(e) => setSlug(e.target.value.toLowerCase())}
-                  aria-describedby="slug-help"
+                  aria-describedby={`${uid}-slug-help`}
                 />
               </span>
             </label>
           </div>
-          <span id="slug-help" className="small muted">
+          <span id={`${uid}-slug-help`} className="small muted">
             Address: lower-case letters, digits and dashes. After a change, the old address keeps working too.
           </span>
           <label className="field">
@@ -72,18 +73,18 @@ export function FeedSettings({
               required
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              aria-describedby="source-help"
+              aria-describedby={`${uid}-source-help`}
             />
-            <span id="source-help" className="small muted">
+            <span id={`${uid}-source-help`} className="small muted">
               Change this when the site moves its feed. Your reader keeps the same address.
             </span>
           </label>
         </div>
       </section>
 
-      <section className="settings-section" aria-labelledby="settings-output">
+      <section className="settings-section" aria-labelledby={`${uid}-settings-output`}>
         <div className="settings-intro">
-          <h3 id="settings-output">Output</h3>
+          <h3 id={`${uid}-settings-output`}>Output</h3>
           <p>How many items each fetch returns, and what happens to links and to articles without full text.</p>
         </div>
         <div className="form">
@@ -91,9 +92,9 @@ export function FeedSettings({
         </div>
       </section>
 
-      <section className="settings-section" aria-labelledby="settings-filters">
+      <section className="settings-section" aria-labelledby={`${uid}-settings-filters`}>
         <div className="settings-intro">
-          <h3 id="settings-filters">Filters</h3>
+          <h3 id={`${uid}-settings-filters`}>Filters</h3>
           <p>{FILTER_HELP} Filtered items are never fetched.</p>
         </div>
         <div className="form">

@@ -1,4 +1,4 @@
-import { XMLParser } from 'fast-xml-parser';
+import { XMLBuilder, XMLParser } from 'fast-xml-parser';
 
 export type FeedItem = {
   guid: string;
@@ -40,6 +40,43 @@ const parser = new XMLParser({
 });
 
 type Node = unknown;
+
+type Ordered = Record<string, unknown>[];
+
+// Mixed text and tags lose their order in the normal parse, so xhtml content comes from an ordered one.
+const orderedParser = new XMLParser({
+  preserveOrder: true,
+  ignoreAttributes: false,
+  attributeNamePrefix: '@_',
+  parseTagValue: false,
+  trimValues: false,
+  htmlEntities: true,
+});
+const orderedBuilder = new XMLBuilder({ preserveOrder: true, ignoreAttributes: false, attributeNamePrefix: '@_' });
+
+function childrenOf(nodes: Ordered, tag: string): Ordered[] {
+  return nodes.filter((node) => tag in node).map((node) => node[tag] as Ordered);
+}
+
+function xhtmlOf(entry: Ordered, tag: string): string | undefined {
+  const node = entry.find((n) => tag in n && (n[':@'] as Record<string, string> | undefined)?.['@_type'] === 'xhtml');
+  if (!node) return undefined;
+  const inner = node[tag] as Ordered;
+  // The required wrapper <div> only carries the namespace; its children are the content.
+  const body = childrenOf(inner, 'div')[0] ?? inner;
+  return String(orderedBuilder.build(body)).trim() || undefined;
+}
+
+/** Atom type="xhtml" bodies, by entry position. Most feeds use type="html", so this parse is rare. */
+function atomXhtml(xml: string): { content?: string; summary?: string }[] {
+  if (!/type\s*=\s*["']xhtml["']/i.test(xml)) return [];
+  const root = orderedParser.parse(xml) as Ordered;
+  const feed = childrenOf(root, 'feed')[0] ?? [];
+  return childrenOf(feed, 'entry').map((entry) => ({
+    content: xhtmlOf(entry, 'content'),
+    summary: xhtmlOf(entry, 'summary'),
+  }));
+}
 
 function text(node: Node): string | null {
   if (node === undefined || node === null) return null;
@@ -107,13 +144,14 @@ export function parseFeed(xml: string, feedUrl: string): ParsedFeed {
 
   const atom = doc.feed as Record<string, Node> | undefined;
   if (atom) {
+    const xhtml = atomXhtml(xml);
     const siteUrl = atomLink(atom.link, feedUrl);
     return {
       format: 'atom',
       title: text(atom.title) ?? feedUrl,
       siteUrl,
       description: text(atom.subtitle),
-      items: list(atom.entry).map((entry) => atomEntry(entry as Record<string, Node>, siteUrl ?? feedUrl)),
+      items: list(atom.entry).map((entry, i) => atomEntry(entry as Record<string, Node>, siteUrl ?? feedUrl, xhtml[i])),
     };
   }
 
@@ -225,7 +263,11 @@ function rssItem(item: Record<string, Node>, base: string): FeedItem {
   };
 }
 
-function atomEntry(entry: Record<string, Node>, base: string): FeedItem {
+function atomEntry(
+  entry: Record<string, Node>,
+  base: string,
+  xhtml: { content?: string; summary?: string } = {},
+): FeedItem {
   const url = atomLink(entry.link, base) ?? '';
   const authors = list(entry.author).map(text).filter(Boolean);
   return {
@@ -234,8 +276,8 @@ function atomEntry(entry: Record<string, Node>, base: string): FeedItem {
     title: text(entry.title) ?? '',
     published: text(entry.published) ?? text(entry.updated) ?? null,
     author: authors.join(', ') || null,
-    summary: text(entry.summary),
-    content: text(entry.content),
+    summary: xhtml.summary ?? text(entry.summary),
+    content: xhtml.content ?? text(entry.content),
     categories: list(entry.category)
       .map((c) => attr(c, 'term') ?? text(c))
       .filter((c): c is string => Boolean(c)),

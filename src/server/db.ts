@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { config } from './config.ts';
 import { slugFromUrl, uniqueSlug } from './slug.ts';
 
@@ -191,6 +191,14 @@ const MIGRATIONS: ((database: DatabaseSync) => void)[] = [
     // Sources removed in the dashboard, so an old makefulltextfeed.php request does not add them again.
     database.exec('CREATE TABLE removed_feeds (url TEXT PRIMARY KEY, removed_at INTEGER NOT NULL)');
   },
+  (database) => {
+    // prune(), /api/stats and /api/fetches filter on time alone; the per-feed article counts use (feed_id, status).
+    database.exec(`
+      CREATE INDEX fetches_started ON fetches(started_at);
+      CREATE INDEX articles_fetched ON articles(fetched_at);
+      CREATE INDEX articles_feed_status ON articles(feed_id, status);
+    `);
+  },
 ];
 
 function migrate(database: DatabaseSync): void {
@@ -209,6 +217,18 @@ function migrate(database: DatabaseSync): void {
 }
 
 migrate(db);
+
+const statements = new Map<string, StatementSync>();
+
+/** A prepared statement, made once per SQL text. node:sqlite does not cache them itself. */
+export function sql(text: string): StatementSync {
+  let statement = statements.get(text);
+  if (!statement) {
+    statement = db.prepare(text);
+    statements.set(text, statement);
+  }
+  return statement;
+}
 
 export function getMeta(key: string): string | null {
   const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined;

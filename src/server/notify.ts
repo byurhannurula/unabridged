@@ -1,4 +1,5 @@
 import { config } from './config.ts';
+import { assertPublicUrl } from './guard.ts';
 import { alertSettings, type AlertSettings } from './settings.ts';
 import { feedHealth, getFeed, setAlertedAt } from './store/feeds.ts';
 
@@ -54,12 +55,16 @@ export async function sendAlert(alert: Alert, settings: AlertSettings = alertSet
   if (!settings.url) throw new Error('Add an alert address first.');
   const { url, body } =
     settings.format === 'ntfy' ? ntfyRequest(alert, settings.url) : jsonRequest(alert, settings.url);
+  // Without API_KEY anyone can set the address, so it must not reach into the private network.
+  // With a key, only the owner can, and Gotify or ntfy on the LAN is the normal case.
+  if (!config.apiKey) await assertPublicUrl(url);
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (settings.token) headers.authorization = `Bearer ${settings.token}`;
   const response = await fetch(url, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
+    redirect: 'manual',
     signal: AbortSignal.timeout(10_000),
   });
   await response.body?.cancel();

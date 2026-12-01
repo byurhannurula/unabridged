@@ -1,5 +1,5 @@
 import { useResource, type FetchEntry, type Stats } from '../api.ts';
-import { Facts } from '../components/ui.tsx';
+import { Facts, Notice } from '../components/ui.tsx';
 import { Link } from '../router.tsx';
 import { FetchTable } from './FeedDetail.tsx';
 
@@ -15,8 +15,8 @@ function uptime(ms: number): string {
 }
 
 export function Activity() {
-  const { data } = useResource<FetchEntry[]>('/fetches', 10_000);
-  const { data: stats } = useResource<Stats>('/stats', 10_000);
+  const { data, error } = useResource<FetchEntry[]>('/fetches', 10_000);
+  const { data: stats, error: statsError } = useResource<Stats>('/stats', 10_000);
   const a = stats?.articles24h;
 
   return (
@@ -33,6 +33,8 @@ export function Activity() {
           )}
         </div>
       </header>
+
+      <Notice tone="error">{error ?? statsError}</Notice>
 
       {stats && (
         <Facts

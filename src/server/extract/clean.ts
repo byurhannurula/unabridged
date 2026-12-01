@@ -14,7 +14,21 @@ const REMOVE_TAGS = [
   'embed',
   'template',
   'dialog',
+  'base',
+  'frame',
+  'frameset',
+  'applet',
+  // SVG animation can set href to javascript: after the attributes are checked.
+  'animate',
+  'set',
+  'animatemotion',
+  'animatetransform',
+  'foreignobject',
 ];
+
+const URL_ATTRS = ['href', 'src', 'poster', 'cite', 'action', 'background', 'xlink:href', 'formaction'];
+const DROP_ATTRS = new Set(['style', 'srcdoc', 'formaction', 'action']);
+const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 const EMBED_HOSTS =
   /^(?:www\.)?(?:youtube(?:-nocookie)?\.com|player\.vimeo\.com|w\.soundcloud\.com|open\.spotify\.com|bandcamp\.com|peertube\.[a-z.]+)$/i;
 const LAZY_ATTRS = [
@@ -27,12 +41,21 @@ const LAZY_ATTRS = [
   'data-full-src',
 ];
 
-function absolute(value: string, base: string): string {
+/**
+ * The absolute form of a link, or null when it could run code. The URL parser removes the tabs, newlines
+ * and control characters that hide `javascript:` from a plain text check.
+ */
+function safeUrl(value: string, base: string, allowDataImage: boolean): string | null {
+  if (value.trim().startsWith('#')) return value.trim();
+  let parsed: URL;
   try {
-    return new URL(value.trim(), base).href;
+    parsed = new URL(value.trim(), base);
   } catch {
-    return value;
+    return null;
   }
+  if (SAFE_PROTOCOLS.has(parsed.protocol)) return parsed.href;
+  if (allowDataImage && parsed.protocol === 'data:' && /^data:image\//i.test(parsed.href)) return parsed.href;
+  return null;
 }
 
 function absoluteSrcset(value: string, base: string): string {
@@ -40,7 +63,8 @@ function absoluteSrcset(value: string, base: string): string {
     .split(',')
     .map((part) => {
       const [url, ...descriptor] = part.trim().split(/\s+/);
-      return url ? [absolute(url, base), ...descriptor].join(' ') : '';
+      const safe = url ? safeUrl(url, base, false) : null;
+      return safe ? [safe, ...descriptor].join(' ') : '';
     })
     .filter(Boolean)
     .join(', ');
@@ -100,7 +124,7 @@ export function cleanFragment(container: Element, baseUrl: string): void {
         keep = false;
       }
     }
-    if (keep && src) iframe.setAttribute('src', absolute(src, baseUrl));
+    if (keep && src) iframe.setAttribute('src', new URL(src, baseUrl).href);
     else iframe.remove();
   }
 
@@ -110,16 +134,21 @@ export function cleanFragment(container: Element, baseUrl: string): void {
   for (const el of walker) {
     for (const attr of Array.from(el.attributes)) {
       const name = attr.name.toLowerCase();
-      if (name.startsWith('on') || name === 'style' || (name.startsWith('data-') && name !== 'data-caption')) {
+      if (
+        name.startsWith('on') ||
+        DROP_ATTRS.has(name) ||
+        (name.startsWith('xlink:') && name !== 'xlink:href') ||
+        (name.startsWith('data-') && name !== 'data-caption')
+      ) {
         el.removeAttribute(attr.name);
       }
     }
-    for (const name of ['href', 'src', 'poster', 'cite']) {
+    for (const name of URL_ATTRS) {
       const value = el.getAttribute(name);
       if (value === null) continue;
-      if (/^\s*javascript:/i.test(value)) el.removeAttribute(name);
-      else if (!value.startsWith('#') && !value.startsWith('data:') && !value.startsWith('mailto:'))
-        el.setAttribute(name, absolute(value, baseUrl));
+      const safe = safeUrl(value, baseUrl, name === 'src' && el.tagName === 'IMG');
+      if (safe === null) el.removeAttribute(name);
+      else el.setAttribute(name, safe);
     }
     const srcset = el.getAttribute('srcset');
     if (srcset) el.setAttribute('srcset', absoluteSrcset(srcset, baseUrl));
@@ -131,6 +160,16 @@ export function cleanFragment(container: Element, baseUrl: string): void {
     if (!el.textContent?.trim() && !el.querySelector('img, video, audio, iframe, picture, svg, table, hr, br'))
       el.remove();
   }
+}
+
+/** Clean HTML that comes from somewhere else, such as a feed's own item text. */
+export function sanitizeHtml(html: string, baseUrl: string): string {
+  if (!html) return html;
+  const doc = parseDocument(`<!doctype html><html><body><div id="ua-root">${html}</div></body></html>`);
+  const root = doc.getElementById('ua-root');
+  if (!root) return '';
+  cleanFragment(root, baseUrl);
+  return root.innerHTML;
 }
 
 export type LinkMode = 'preserve' | 'remove' | 'footnotes';

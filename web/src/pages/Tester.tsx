@@ -46,16 +46,17 @@ export function Tester() {
     run(editing);
   };
 
-  const openEditor = async () => {
-    const file = result?.ruleFiles[0];
-    if (file?.includes('/')) {
-      const [source, name] = file.split('/');
-      setRules((await api<{ body: string }>(`/rules/${source}/${name}`)).body);
-    } else {
-      setRules(STARTER_RULE(ruleNameFor(url)));
-    }
-    setEditing(true);
-  };
+  const openEditor = () =>
+    save.run('open', async () => {
+      const file = result?.ruleFiles[0];
+      if (file?.includes('/')) {
+        const [source, name] = file.split('/');
+        setRules((await api<{ body: string }>(`/rules/${source}/${name}`)).body);
+      } else {
+        setRules(STARTER_RULE(ruleNameFor(url)));
+      }
+      setEditing(true);
+    });
 
   const saveRule = () =>
     save.run('save', async () => {
@@ -145,7 +146,7 @@ export function Tester() {
               result={result}
               actions={
                 !editing && (
-                  <button type="button" className="button" onClick={openEditor}>
+                  <button type="button" className="button" onClick={openEditor} disabled={save.busy !== null}>
                     <FilePen aria-hidden />
                     {result.ruleFiles.length ? 'Edit this site’s rule' : 'Write a rule for this site'}
                   </button>

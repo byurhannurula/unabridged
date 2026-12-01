@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { FeedFilters, FeedOptions, LinkMode } from '../api.ts';
 
 type Props = { value: FeedOptions; onChange: (next: FeedOptions) => void };
@@ -8,6 +9,19 @@ const joined = (terms: string[]) => terms.join('\n');
 /** How items are written out: count, links and fallbacks. */
 export function OutputFields({ value, onChange }: Props) {
   const set = <K extends keyof FeedOptions>(key: K, next: FeedOptions[K]) => onChange({ ...value, [key]: next });
+  // The raw text while typing, so a cleared field stays empty. Null shows the saved value.
+  const [maxText, setMaxText] = useState<string | null>(null);
+  const typeMax = (text: string) => {
+    setMaxText(text);
+    const n = Number(text);
+    if (text && Number.isInteger(n) && n >= 1 && n <= 100) set('max', n);
+  };
+  const commitMax = () => {
+    if (maxText === null) return;
+    const n = Math.round(Number(maxText));
+    set('max', maxText && Number.isFinite(n) ? Math.min(100, Math.max(1, n)) : 10);
+    setMaxText(null);
+  };
   return (
     <>
       <div className="field-row">
@@ -17,8 +31,9 @@ export function OutputFields({ value, onChange }: Props) {
             type="number"
             min={1}
             max={100}
-            value={value.max}
-            onChange={(e) => set('max', Number(e.target.value) || 10)}
+            value={maxText ?? value.max}
+            onChange={(e) => typeMax(e.target.value)}
+            onBlur={commitMax}
           />
         </label>
         <label className="field">

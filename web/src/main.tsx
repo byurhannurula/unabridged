@@ -1,9 +1,9 @@
 import { Activity as ActivityIcon, FileCode2, Rss, ScanText, Settings as SettingsIcon } from 'lucide-react';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import '@fontsource-variable/geist';
-import { StrictMode, useState, type FormEvent } from 'react';
+import { StrictMode, useEffect, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, ApiError, useAsync } from './api.ts';
+import { api, ApiError, LOCKED_EVENT, useAsync } from './api.ts';
 import { Activity } from './pages/Activity.tsx';
 import { FeedDetail } from './pages/FeedDetail.tsx';
 import { Feeds } from './pages/Feeds.tsx';
@@ -70,6 +70,17 @@ function App() {
       (error: unknown) => error instanceof ApiError && error.status === 401,
     ),
   );
+  // A key that worked can stop working (changed on the server, or cleared), so any 401 locks again.
+  const [lockedLater, setLockedLater] = useState(false);
+  useEffect(() => {
+    const lock = () => setLockedLater(true);
+    window.addEventListener(LOCKED_EVENT, lock);
+    return () => window.removeEventListener(LOCKED_EVENT, lock);
+  }, []);
+  const unlock = () => {
+    setLockedLater(false);
+    setAttempt((n) => n + 1);
+  };
 
   return (
     <>
@@ -91,7 +102,16 @@ function App() {
         </nav>
         <ThemeToggle />
       </header>
-      <main id="main">{locked ? <KeyGate onDone={() => setAttempt((n) => n + 1)} /> : <Page path={path} />}</main>
+      <main id="main">
+        {locked || lockedLater ? (
+          <KeyGate onDone={unlock} />
+        ) : locked === null ? (
+          // Pages wait for the probe, so they do not send requests that get a 401.
+          <p className="page muted">Loading…</p>
+        ) : (
+          <Page path={path} />
+        )}
+      </main>
       <Footer />
       <Toaster />
     </>

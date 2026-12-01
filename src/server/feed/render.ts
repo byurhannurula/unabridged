@@ -46,6 +46,11 @@ function excerpt(item: OutputItem): string {
   return `${text.slice(0, text.lastIndexOf(' ', EXCERPT_CHARS)).trimEnd()}…`;
 }
 
+function isoDate(value: string | null): string | undefined {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toISOString() : undefined;
+}
+
 function rfc822(value: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
@@ -101,7 +106,7 @@ export function renderJson(feed: OutputFeed): string {
       title: item.title,
       content_html: item.fullContent ?? item.content ?? item.summary ?? '',
       summary: feed.summary ? excerpt(item) : item.summary,
-      date_published: item.published ? new Date(item.published).toISOString() : undefined,
+      date_published: isoDate(item.published),
       authors: item.author ? [{ name: item.author }] : undefined,
       tags: item.categories,
       image: item.image ?? undefined,

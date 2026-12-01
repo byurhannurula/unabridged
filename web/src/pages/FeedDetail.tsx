@@ -1,5 +1,5 @@
 import { Bug, ExternalLink, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
 import { api, useResource, type ArticleEntry, type FeedSummary, type FetchEntry } from '../api.ts';
 import { FeedSettings } from '../components/FeedSettings.tsx';
 import {
@@ -28,9 +28,23 @@ function successRate({ fetches7d, failures7d }: FeedSummary['health']): string {
 
 const TRIGGER: Record<string, string> = { request: 'Feed reader', manual: 'Manual' };
 
+const TABS = ['articles', 'history', 'settings'] as const;
+type Tab = (typeof TABS)[number];
+
+/** ArrowLeft/Right wrap, Home/End jump; the tab follows focus. */
+function nextTab(current: Tab, key: string): Tab | null {
+  const at = TABS.indexOf(current);
+  if (key === 'ArrowRight') return TABS[(at + 1) % TABS.length];
+  if (key === 'ArrowLeft') return TABS[(at - 1 + TABS.length) % TABS.length];
+  if (key === 'Home') return TABS[0];
+  if (key === 'End') return TABS[TABS.length - 1];
+  return null;
+}
+
 export function FeedDetail({ id }: { id: string }) {
   const { data, error, reload } = useResource<Detail>(`/feeds/${id}`, 15_000);
-  const [tab, setTab] = useState<'articles' | 'history' | 'settings'>('articles');
+  const [tab, setTab] = useState<Tab>('articles');
+  const tabsId = useId();
   const [openArticle, setOpenArticle] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const action = useAction();
@@ -46,6 +60,31 @@ export function FeedDetail({ id }: { id: string }) {
       reload();
       return `Fetched ${r.items} articles.`;
     });
+  const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const next = nextTab(tab, event.key);
+    if (!next) return;
+    event.preventDefault();
+    setTab(next);
+    document.getElementById(`${tabsId}-tab-${next}`)?.focus();
+  };
+  const tabProps = (name: Tab) => ({
+    type: 'button' as const,
+    role: 'tab',
+    id: `${tabsId}-tab-${name}`,
+    'aria-selected': tab === name,
+    'aria-controls': `${tabsId}-panel-${name}`,
+    tabIndex: tab === name ? 0 : -1,
+    onClick: () => setTab(name),
+    onKeyDown: onTabKey,
+  });
+  const panelProps = (name: Tab) => ({
+    role: 'tabpanel',
+    id: `${tabsId}-panel-${name}`,
+    'aria-labelledby': `${tabsId}-tab-${name}`,
+    hidden: tab !== name,
+    tabIndex: 0,
+  });
+
   const retryFailed = () =>
     action.run('retry', async () => {
       const r = await api<{ retried: number; ok: number }>(`/feeds/${id}/retry-failed`, { method: 'POST' });
@@ -102,21 +141,19 @@ export function FeedDetail({ id }: { id: string }) {
 
       <CopyField label="Address for your feed reader" value={feed.readerUrl} />
 
-      <div className="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'articles'} onClick={() => setTab('articles')}>
-          Articles {articles.length}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'history'} onClick={() => setTab('history')}>
-          Fetch history {fetches.length}
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>
-          Settings
-        </button>
+      <div className="tabs" role="tablist" aria-label="Feed details">
+        <button {...tabProps('articles')}>Articles {articles.length}</button>
+        <button {...tabProps('history')}>Fetch history {fetches.length}</button>
+        <button {...tabProps('settings')}>Settings</button>
       </div>
 
-      {tab === 'articles' && <ArticleTable articles={articles} onOpen={setOpenArticle} />}
-      {tab === 'history' && <FetchTable fetches={fetches} />}
-      {tab === 'settings' && <FeedSettings key={feed.id} feed={feed} onSaved={reload} />}
+      <div {...panelProps('articles')}>
+        {tab === 'articles' && <ArticleTable articles={articles} onOpen={setOpenArticle} />}
+      </div>
+      <div {...panelProps('history')}>{tab === 'history' && <FetchTable fetches={fetches} />}</div>
+      <div {...panelProps('settings')}>
+        {tab === 'settings' && <FeedSettings key={feed.id} feed={feed} onSaved={reload} />}
+      </div>
 
       <footer className="danger-zone">
         {confirmDelete ? (
@@ -126,6 +163,7 @@ export function FeedDetail({ id }: { id: string }) {
             <button
               type="button"
               className="button button-danger"
+              disabled={action.busy !== null}
               onClick={() =>
                 action.run('delete', async () => {
                   await api(`/feeds/${id}`, { method: 'DELETE' });
@@ -134,7 +172,7 @@ export function FeedDetail({ id }: { id: string }) {
               }
             >
               <Trash2 aria-hidden />
-              Remove feed
+              {action.busy === 'delete' ? 'Removing…' : 'Remove feed'}
             </button>{' '}
             <button type="button" className="button button-quiet" onClick={() => setConfirmDelete(false)}>
               Keep it

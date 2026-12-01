@@ -21,6 +21,8 @@ before(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
+  // Without API_KEY, alert hosts on the private network must be allowed by name.
+  config.allowPrivateHosts.push('127.0.0.1');
   config.notifyUrl = `http://127.0.0.1:${port}/unabridged-alerts`;
   config.notifyFormat = 'ntfy';
   config.notifyAfterFailures = 3;

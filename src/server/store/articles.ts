@@ -1,11 +1,11 @@
-import { db, type ArticleRow } from '../db.ts';
+import { sql, type ArticleRow } from '../db.ts';
 import type { ExtractResult } from '../extract/extractor.ts';
 
 // Minutes to wait before retrying a failed article, indexed by attempt count.
 const RETRY_MINUTES = [10, 60, 360, 1440];
 
-const selectOne = db.prepare('SELECT * FROM articles WHERE url = ?');
-const upsert = db.prepare(
+const selectOne = sql('SELECT * FROM articles WHERE url = ?');
+const upsert = sql(
   `INSERT INTO articles(url, feed_id, title, author, published, content, method, rule_file, status, error, http_status,
                         word_count, pages, fetched_at, duration_ms, attempts, next_retry_at, image, language)
    VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -22,8 +22,15 @@ export function getArticle(url: string): ArticleRow | undefined {
   return selectOne.get(url) as ArticleRow | undefined;
 }
 
+export type ArticleState = Pick<ArticleRow, 'status' | 'next_retry_at'>;
+
+/** Status only, without the article HTML, for the checks made on every feed request. */
+export function getArticleState(url: string): ArticleState | undefined {
+  return sql('SELECT status, next_retry_at FROM articles WHERE url = ?').get(url) as ArticleState | undefined;
+}
+
 /** True when the article was never fetched, or it failed and its retry time has come. */
-export function isDue(article: ArticleRow | undefined, now = Date.now()): boolean {
+export function isDue(article: ArticleState | undefined, now = Date.now()): boolean {
   return !article || (article.status === 'failed' && (article.next_retry_at ?? 0) <= now);
 }
 
@@ -60,7 +67,7 @@ export function saveArticle(
 }
 
 export function failedArticleUrls(feedId: number): string[] {
-  const rows = db.prepare(`SELECT url FROM articles WHERE feed_id = ? AND status = 'failed'`).all(feedId) as {
+  const rows = sql(`SELECT url FROM articles WHERE feed_id = ? AND status = 'failed'`).all(feedId) as {
     url: string;
   }[];
   return rows.map((row) => row.url);

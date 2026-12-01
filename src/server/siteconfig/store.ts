@@ -13,7 +13,7 @@ export type ResolvedConfig = {
 type Source = 'custom' | 'standard';
 
 // Parsed configs are tiny, but there are ~2000 of them; cache on demand only.
-const cache = new Map<string, SiteConfig | null>();
+const cache = new Map<string, SiteConfig>();
 
 function dirFor(source: Source): string {
   return source === 'custom' ? config.customConfigDir : config.siteConfigDir;
@@ -28,11 +28,12 @@ function safeName(name: string): string {
 function load(source: Source, file: string): SiteConfig | null {
   const key = `${source}/${file}`;
   if (cache.has(key)) return cache.get(key)!;
-  let parsed: SiteConfig | null = null;
+  let parsed: SiteConfig;
   try {
     parsed = parseSiteConfig(fs.readFileSync(path.join(dirFor(source), file), 'utf8'));
   } catch {
-    parsed = null;
+    // Not cached: every new host has several missing candidates, and a failed read is cheap.
+    return null;
   }
   cache.set(key, parsed);
   return parsed;

@@ -227,11 +227,22 @@ export function Drawer({
     const dialog = ref.current;
     if (!dialog) return;
     // A click on the backdrop lands on the dialog element itself. Keyboard users close with Esc.
-    const onBackdrop = (event: MouseEvent) => {
-      if (event.target === dialog) onClose();
+    // A text selection that starts inside and ends on the backdrop also fires a click there, so the
+    // press must start on the backdrop too.
+    let pressedBackdrop = false;
+    const onDown = (event: MouseEvent) => {
+      pressedBackdrop = event.target === dialog;
     };
+    const onBackdrop = (event: MouseEvent) => {
+      if (pressedBackdrop && event.target === dialog) onClose();
+      pressedBackdrop = false;
+    };
+    dialog.addEventListener('mousedown', onDown);
     dialog.addEventListener('click', onBackdrop);
-    return () => dialog.removeEventListener('click', onBackdrop);
+    return () => {
+      dialog.removeEventListener('mousedown', onDown);
+      dialog.removeEventListener('click', onBackdrop);
+    };
   }, [onClose]);
   return (
     <dialog ref={ref} className="drawer" onClose={onClose} aria-label={title}>

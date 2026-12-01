@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { keyMatches } from '../../auth.ts';
 import { config } from '../../config.ts';
-import { db } from '../../db.ts';
+import { sql } from '../../db.ts';
 import { extractArticle } from '../../extract/extractor.ts';
 import { sendAlert } from '../../notify.ts';
 import {
@@ -55,21 +55,15 @@ api.route('/feeds', feedRoutes);
 
 api.get('/stats', (c) => {
   const dayAgo = Date.now() - 86_400_000;
-  const fetches = db
-    .prepare(
-      `SELECT COUNT(*) AS total, SUM(status IN ('ok','not_modified')) AS ok, SUM(status = 'stale') AS stale, SUM(status = 'error') AS error FROM fetches WHERE started_at > ?`,
-    )
-    .get(dayAgo) as Record<string, number | null>;
-  const articles = db
-    .prepare(
-      `SELECT COUNT(*) AS total, SUM(status = 'ok') AS ok, SUM(status = 'failed') AS failed, SUM(method = 'siteconfig') AS siteconfig, SUM(method = 'readability') AS readability, SUM(method = 'feed') AS feed FROM articles WHERE fetched_at > ?`,
-    )
-    .get(dayAgo) as Record<string, number | null>;
-  const feeds = db
-    .prepare(
-      `SELECT COUNT(*) AS total, SUM(last_status = 'ok') AS ok, SUM(last_status = 'stale') AS stale, SUM(last_status = 'error') AS error FROM feeds`,
-    )
-    .get() as Record<string, number | null>;
+  const fetches = sql(
+    `SELECT COUNT(*) AS total, SUM(status IN ('ok','not_modified')) AS ok, SUM(status = 'stale') AS stale, SUM(status = 'error') AS error FROM fetches WHERE started_at > ?`,
+  ).get(dayAgo) as Record<string, number | null>;
+  const articles = sql(
+    `SELECT COUNT(*) AS total, SUM(status = 'ok') AS ok, SUM(status = 'failed') AS failed, SUM(method = 'siteconfig') AS siteconfig, SUM(method = 'readability') AS readability, SUM(method = 'feed') AS feed FROM articles WHERE fetched_at > ?`,
+  ).get(dayAgo) as Record<string, number | null>;
+  const feeds = sql(
+    `SELECT COUNT(*) AS total, SUM(last_status = 'ok') AS ok, SUM(last_status = 'stale') AS stale, SUM(last_status = 'error') AS error FROM feeds`,
+  ).get() as Record<string, number | null>;
   const memory = process.memoryUsage();
   return c.json({
     feeds,
@@ -120,12 +114,10 @@ api.post('/alerts/test', async (c) => {
 });
 
 api.get('/fetches', (c) => {
-  const rows = db
-    .prepare(
-      `SELECT f.*, COALESCE(feeds.name, feeds.title) AS feed_title, feeds.url AS feed_url FROM fetches f JOIN feeds ON feeds.id = f.feed_id
+  const rows = sql(
+    `SELECT f.*, COALESCE(feeds.name, feeds.title) AS feed_title, feeds.url AS feed_url FROM fetches f JOIN feeds ON feeds.id = f.feed_id
        ORDER BY f.started_at DESC LIMIT 200`,
-    )
-    .all();
+  ).all();
   return c.json(rows);
 });
 
