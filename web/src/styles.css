@@ -19,7 +19,7 @@
   --radius-s: 4px;
   --radius-m: 8px;
   --sans: 'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', system-ui, sans-serif;
-  --serif: 'Newsreader Variable', Georgia, serif;
+  --display: 'Geist Variable', 'Geist', system-ui, sans-serif;
   color-scheme: light;
 }
 
@@ -72,10 +72,10 @@ h3 {
 }
 
 h1 {
-  font-family: var(--serif);
+  font-family: var(--display);
   font-size: clamp(1.9rem, 1.4rem + 1.6vw, 2.6rem);
-  font-weight: 560;
-  letter-spacing: -0.015em;
+  font-weight: 600;
+  letter-spacing: -0.025em;
 }
 
 h2 {
@@ -141,10 +141,10 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-family: var(--serif);
+  font-family: var(--display);
   font-size: 1.45rem;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
   color: var(--ink);
   text-decoration: none;
 }
@@ -783,9 +783,10 @@ textarea {
 }
 
 .drawer-head h2 {
-  font-family: var(--serif);
+  font-family: var(--display);
   font-size: 1.5rem;
-  font-weight: 560;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .article-view {
@@ -843,9 +844,10 @@ textarea {
 }
 
 .result-head h2 {
-  font-family: var(--serif);
+  font-family: var(--display);
   font-size: 1.6rem;
-  font-weight: 560;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .steps {
@@ -947,9 +949,10 @@ textarea {
 }
 
 .empty h3 {
-  font-family: var(--serif);
+  font-family: var(--display);
   font-size: 1.35rem;
-  font-weight: 560;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
 .empty p {

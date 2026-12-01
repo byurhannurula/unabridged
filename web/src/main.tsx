@@ -1,6 +1,6 @@
 import { Activity as ActivityIcon, FileCode2, Rss, ScanText } from 'lucide-react';
 import '@fontsource-variable/atkinson-hyperlegible-next';
-import '@fontsource-variable/newsreader';
+import '@fontsource-variable/geist';
 import { StrictMode, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api, ApiError, useAsync } from './api.ts';
