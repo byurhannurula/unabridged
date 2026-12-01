@@ -57,6 +57,10 @@ Docker Compose reads `.env` for its own settings (host port, bind address, image
 it to the app, so any setting from the table below can go there. By default the service only listens on `127.0.0.1`;
 set `UNABRIDGED_BIND=0.0.0.0` if your reader runs on another machine.
 
+To keep the data in a folder next to `compose.yml` instead of a Docker volume, use `./unabridged-data:/data`. The
+container gives the folder to user `1000` on start. Set `PUID` and `PGID` to use another owner, for example the same as
+your FreshRSS container.
+
 To run without Compose:
 
 ```sh
@@ -93,6 +97,7 @@ App settings:
 | `PUBLIC_URL`                              | browser address            | Base of every feed address in the UI, like `https://fulltext.example.com`. Set it, so a domain or port change is one edit. |
 | `API_KEY`                                 | empty                      | When set, feed URLs need `?key=…` and the dashboard asks for the key.                                                      |
 | `PORT`                                    | `8080`                     | Port to listen on.                                                                                                         |
+| `PUID` / `PGID`                           | `1000` / `1000`            | Owner of the data folder. The app runs as this user.                                                                       |
 | `DATA_DIR`                                | `./data`                   | Database, site rules and custom rules. Mount it as a volume.                                                               |
 | `USER_AGENT`                              | `Unabridged/<version> (…)` | User agent for every request. Per site, use `http_header(user-agent): …` in a custom rule.                                 |
 | `RESPONSE_BUDGET_MS`                      | `12000`                    | Answer the reader after this time; slower articles finish in the background.                                               |

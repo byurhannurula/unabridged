@@ -23,9 +23,11 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY --from=build /app/dist/server/index.js ./server.js
 COPY --from=build /app/dist/web ./web
-RUN mkdir -p /data && chown node:node /data
-USER node
+COPY --chmod=755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+# Starts as root only to fix /data ownership, then runs the app as PUID:PGID (default 1000, the node user).
+RUN apk add --no-cache su-exec && mkdir -p /data && chown node:node /data
 VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=60s --timeout=5s CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["node", "--max-old-space-size=192", "server.js"]

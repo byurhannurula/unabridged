@@ -67,8 +67,20 @@ export type ArticleRow = {
 
 fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
 
-// Wait for a lock instead of failing at once, for example while a second process migrates.
-export const db = new DatabaseSync(config.dbPath, { timeout: 5000 });
+function open(): DatabaseSync {
+  try {
+    // Wait for a lock instead of failing at once, for example while a second process migrates.
+    return new DatabaseSync(config.dbPath, { timeout: 5000 });
+  } catch (error) {
+    const user = process.getuid ? ` by user ${process.getuid()}` : '';
+    throw new Error(
+      `Cannot open ${config.dbPath}: ${(error as Error).message}. The data folder must be writable${user}.`,
+      { cause: error },
+    );
+  }
+}
+
+export const db = open();
 
 db.exec(`
   PRAGMA journal_mode = WAL;
