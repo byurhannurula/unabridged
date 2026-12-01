@@ -3,6 +3,7 @@ import { keyMatches } from '../../auth.ts';
 import { config } from '../../config.ts';
 import { db } from '../../db.ts';
 import { extractArticle } from '../../extract/extractor.ts';
+import { sendAlert } from '../../notify.ts';
 import { baseUrl } from '../../links.ts';
 import { version } from '../../version.ts';
 import { extractAndStore } from '../../service/articles.ts';
@@ -68,8 +69,24 @@ api.get('/stats', (c) => {
     uptimeMs: Date.now() - startedAt,
     rules: siteConfigStatus(),
     links: { base: baseUrl(c.req.url), fromConfig: Boolean(config.publicUrl), keyRequired: Boolean(config.apiKey) },
+    alerts: config.notifyUrl ? { format: config.notifyFormat, afterFailures: config.notifyAfterFailures } : null,
     version,
   });
+});
+
+api.post('/alerts/test', async (c) => {
+  try {
+    await sendAlert({
+      event: 'test',
+      title: 'Unabridged test alert',
+      message: 'Alerts work. You get one when a feed keeps failing, and one when it works again.',
+      link: config.publicUrl || null,
+      feed: null,
+    });
+  } catch (error) {
+    return c.json({ error: (error as Error).message }, 502);
+  }
+  return c.json({ ok: true });
 });
 
 api.get('/fetches', (c) => {

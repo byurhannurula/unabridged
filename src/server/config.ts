@@ -50,6 +50,17 @@ export const config = {
   nitterUrl: (process.env.NITTER_URL ?? '').trim().replace(/\/+$/, ''),
   /** Base of an RSSHub server, like http://rsshub:1200, for X when Nitter is not set. */
   rsshubUrl: (process.env.RSSHUB_URL ?? '').trim().replace(/\/+$/, ''),
+  /** Host names (or IPs) that may resolve to private addresses, separated by spaces or commas. `*` allows all. */
+  allowPrivateHosts: (process.env.ALLOW_PRIVATE_HOSTS ?? '')
+    .split(/[\s,]+/)
+    .map((host) => host.trim().toLowerCase())
+    .filter(Boolean),
+  /** Where to send a message when a feed keeps failing: an ntfy topic URL or any webhook. */
+  notifyUrl: (process.env.NOTIFY_URL ?? '').trim(),
+  notifyFormat: process.env.NOTIFY_FORMAT?.trim().toLowerCase() === 'ntfy' ? ('ntfy' as const) : ('json' as const),
+  /** Sent as a Bearer token, for an ntfy topic with access control. */
+  notifyToken: (process.env.NOTIFY_TOKEN ?? '').trim(),
+  notifyAfterFailures: Math.max(1, int('NOTIFY_AFTER_FAILURES', 3)),
   webDir: path.resolve(process.env.WEB_DIR ?? './dist/web'),
 };
 

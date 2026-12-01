@@ -1,5 +1,7 @@
-import { useResource, type FetchEntry, type Stats } from '../api.ts';
+import { BellRing } from 'lucide-react';
+import { api, useResource, type FetchEntry, type Stats } from '../api.ts';
 import { Facts } from '../components/ui.tsx';
+import { useAction } from '../hooks.ts';
 import { FetchTable } from './FeedDetail.tsx';
 
 function mb(bytes: number): string {
@@ -17,6 +19,12 @@ export function Activity() {
   const { data } = useResource<FetchEntry[]>('/fetches', 10_000);
   const { data: stats } = useResource<Stats>('/stats', 10_000);
   const a = stats?.articles24h;
+  const action = useAction();
+  const testAlert = () =>
+    action.run('alert', async () => {
+      await api('/alerts/test', { method: 'POST' });
+      return 'Test alert sent. Check your phone or channel.';
+    });
 
   return (
     <section className="page">
@@ -41,8 +49,23 @@ export function Activity() {
             ['Uptime', uptime(stats.uptimeMs)],
             ['Site rules', `${stats.rules.files.toLocaleString()} standard, ${stats.rules.customFiles} custom`],
             ['Version', stats.version],
+            [
+              'Alerts',
+              stats.alerts
+                ? `${stats.alerts.format === 'ntfy' ? 'ntfy' : 'Webhook'}, after ${stats.alerts.afterFailures} failures in a row`
+                : 'Off. Set NOTIFY_URL to get one when a feed keeps failing.',
+            ],
           ]}
         />
+      )}
+
+      {stats?.alerts && (
+        <p>
+          <button type="button" className="button" disabled={action.busy !== null} onClick={testAlert}>
+            <BellRing aria-hidden />
+            {action.busy === 'alert' ? 'Sending…' : 'Send test alert'}
+          </button>
+        </p>
       )}
 
       {data && <FetchTable fetches={data} showFeed />}

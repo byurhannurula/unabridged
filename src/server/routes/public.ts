@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { etag } from 'hono/etag';
 import { keyMatches } from '../auth.ts';
 import { renderJson, renderRss, type OutputFeed } from '../feed/render.ts';
 import { baseUrl } from '../links.ts';
@@ -9,6 +10,11 @@ import { getFeedBySlug } from '../store/feeds.ts';
 
 /** Endpoints that feed readers call. */
 export const publicRoutes = new Hono();
+
+// A reader that sends back the ETag gets 304 Not Modified when nothing changed, and skips parsing the feed again.
+// Weak, because compression changes the bytes but not the meaning.
+publicRoutes.use('/f/*', etag({ weak: true }));
+publicRoutes.use('/makefulltextfeed.php', etag({ weak: true }));
 
 type Status = 400 | 403 | 404 | 500 | 502 | 504;
 

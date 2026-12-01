@@ -121,6 +121,11 @@ App settings:
 | `SERVE_STALE`                             | `true`                     | Serve the last good copy when a source feed fails.                                                                            |
 | `SITE_CONFIG_UPDATE_HOURS`                | `24`                       | How often to download the standard rules. `0` turns updates off.                                                              |
 | `ARTICLE_TTL_DAYS` / `LOG_RETENTION_DAYS` | `30` / `30`                | How long to keep cached articles and fetch history.                                                                           |
+| `ALLOW_PRIVATE_HOSTS`                     | empty                      | Hosts that may point to private addresses, like `rss.home.lan 192.168.1.20`. `*` allows all.                                  |
+| `NOTIFY_URL`                              | empty                      | Send an alert here when a feed keeps failing, and again when it works. An ntfy topic URL or any webhook.                      |
+| `NOTIFY_FORMAT`                           | `json`                     | `ntfy` for ntfy. `json` works with Discord, Slack, Gotify and your own scripts.                                               |
+| `NOTIFY_TOKEN`                            | empty                      | Sent as `Authorization: Bearer …`, for a protected ntfy topic.                                                                |
+| `NOTIFY_AFTER_FAILURES`                   | `3`                        | Failed fetches in a row before the alert.                                                                                     |
 
 ## Feed addresses
 
@@ -142,10 +147,25 @@ App settings:
 Unabridged does not run JavaScript, so pages that need it to show the article fall back to the feed's text. YouTube
 items use the feed's description and an embedded player.
 
+## Alerts
+
+Set `NOTIFY_URL` to get a message when a feed fails 3 times in a row, and one when it works again. For
+[ntfy](https://ntfy.sh):
+
+```sh
+NOTIFY_URL=https://ntfy.sh/your-secret-topic
+NOTIFY_FORMAT=ntfy
+```
+
+The Activity page has a button that sends a test alert.
+
 ## Security
 
-Unabridged fetches any URL it is given, including addresses on your network. Run it on a trusted network or behind a
-reverse proxy, and set `API_KEY` if other people can reach it.
+Unabridged does not fetch private addresses: loopback, `10.x`, `172.16-31.x`, `192.168.x`, link-local (with cloud
+metadata) and the IPv6 forms of these. It checks every redirect too. To fetch a feed inside your network, add its host to
+`ALLOW_PRIVATE_HOSTS`. The hosts in `NITTER_URL` and `RSSHUB_URL` are allowed without this.
+
+Set `API_KEY` if other people can reach the server. Without it, anyone who can reach it can use it.
 
 ## Development
 

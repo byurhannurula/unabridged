@@ -8,7 +8,16 @@ import { normalizeFilters, type FeedFilters } from '../../service/filters.ts';
 import { normalizeUrl, parseOptions, storedOptions, type FeedOptions } from '../../service/options.ts';
 import { resolveSource } from '../../sources/resolve.ts';
 import { failedArticleUrls } from '../../store/articles.ts';
-import { createFeed, getFeed, getFeedByUrl, listFeeds, updateFeed, type FeedPatch } from '../../store/feeds.ts';
+import {
+  createFeed,
+  feedHealth,
+  getFeed,
+  getFeedByUrl,
+  listFeeds,
+  updateFeed,
+  type FeedHealth,
+  type FeedPatch,
+} from '../../store/feeds.ts';
 
 export const feeds = new Hono();
 
@@ -18,6 +27,7 @@ type FeedSummary = Omit<FeedRow, 'snapshot' | 'etag' | 'last_modified' | 'option
   readerUrl: string;
   recent: { status: string; started_at: number; items_failed: number }[];
   articles: { ok: number; failed: number };
+  health: FeedHealth;
 };
 
 function summarize(row: FeedRow, base: string): FeedSummary {
@@ -35,6 +45,7 @@ function summarize(row: FeedRow, base: string): FeedSummary {
     readerUrl: readerUrl(row, base),
     recent: recent.toReversed(),
     articles: { ok: counts.ok ?? 0, failed: counts.failed ?? 0 },
+    health: feedHealth(row.id),
   };
 }
 

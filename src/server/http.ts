@@ -1,5 +1,6 @@
 import { config } from './config.ts';
 import { isTextual } from './extract/media.ts';
+import { assertPublicUrl } from './guard.ts';
 
 export type FetchResult = {
   url: string;
@@ -27,6 +28,8 @@ export function statusMessage(response: Pick<Response, 'status' | 'statusText' |
 export class HttpError extends Error {
   status: number | null;
   headers: Headers | undefined;
+  /** Refused before sending, because the address is private. Retrying cannot help. */
+  blocked = false;
   constructor(message: string, status: number | null = null, headers?: Headers) {
     super(message);
     this.status = status;
@@ -114,6 +117,8 @@ export type FetchOptions = {
   textOnly?: boolean;
 };
 
+const MAX_REDIRECTS = 5;
+
 async function attempt(url: string, options: FetchOptions): Promise<FetchResult> {
   const headers: Record<string, string> = {
     'user-agent': config.userAgent,
@@ -124,16 +129,33 @@ async function attempt(url: string, options: FetchOptions): Promise<FetchResult>
   if (options.etag) headers['if-none-match'] = options.etag;
   if (options.lastModified) headers['if-modified-since'] = options.lastModified;
 
+  // Follow redirects by hand, so every hop passes the private-address check.
+  const signal = AbortSignal.timeout(config.fetchTimeoutMs);
+  let current = url;
   let response: Response;
-  try {
-    response = await fetch(url, { headers, redirect: 'follow', signal: AbortSignal.timeout(config.fetchTimeoutMs) });
-  } catch (error) {
-    throw new HttpError(describeNetworkError(error));
+  for (let hop = 0; ; hop++) {
+    try {
+      await assertPublicUrl(current);
+    } catch (error) {
+      const blocked = new HttpError((error as Error).message);
+      blocked.blocked = true;
+      throw blocked;
+    }
+    try {
+      response = await fetch(current, { headers, redirect: 'manual', signal });
+    } catch (error) {
+      throw new HttpError(describeNetworkError(error));
+    }
+    const location = response.headers.get('location');
+    if (response.status < 300 || response.status >= 400 || response.status === 304 || !location) break;
+    await response.body?.cancel();
+    if (hop >= MAX_REDIRECTS) throw new HttpError(`Too many redirects (over ${MAX_REDIRECTS})`, response.status);
+    current = new URL(location, current).href;
   }
   const contentType = response.headers.get('content-type') ?? '';
   if (response.status === 304) {
     return {
-      url: response.url || url,
+      url: current,
       status: 304,
       headers: response.headers,
       body: '',
@@ -149,7 +171,7 @@ async function attempt(url: string, options: FetchOptions): Promise<FetchResult>
   if (options.textOnly && !isTextual(contentType)) {
     await response.body?.cancel();
     return {
-      url: response.url || url,
+      url: current,
       status: response.status,
       headers: response.headers,
       body: '',
@@ -160,7 +182,7 @@ async function attempt(url: string, options: FetchOptions): Promise<FetchResult>
   }
   const bytes = await readLimited(response);
   return {
-    url: response.url || url,
+    url: current,
     status: response.status,
     headers: response.headers,
     body: decode(bytes, contentType),
@@ -185,7 +207,7 @@ function describeNetworkError(error: unknown): string {
 }
 
 function isRetryable(error: unknown): boolean {
-  if (!(error instanceof HttpError)) return false;
+  if (!(error instanceof HttpError) || error.blocked) return false;
   return error.status === null || error.status >= 500;
 }
 

@@ -20,6 +20,12 @@ import { Link, navigate } from '../router.tsx';
 
 type Detail = { feed: FeedSummary; fetches: FetchEntry[]; articles: ArticleEntry[] };
 
+function successRate({ fetches7d, failures7d }: FeedSummary['health']): string {
+  if (fetches7d === 0) return '–';
+  const worked = fetches7d - failures7d;
+  return `${Math.round((worked / fetches7d) * 100)}% (${worked} of ${fetches7d})`;
+}
+
 const TRIGGER: Record<string, string> = { request: 'Feed reader', manual: 'Manual' };
 
 export function FeedDetail({ id }: { id: string }) {
@@ -85,6 +91,9 @@ export function FeedDetail({ id }: { id: string }) {
               ['Last success', <RelTime key="s" at={feed.last_success_at} />],
               ['Reader requests', feed.request_count],
               ['Full text', `${feed.articles.ok} of ${feed.articles.ok + feed.articles.failed}`],
+              ['Worked, 7 days', successRate(feed.health)],
+              ['Average fetch', feed.health.averageMs === null ? '–' : duration(feed.health.averageMs)],
+              ['Failed in a row', feed.health.failingInRow],
             ]}
           />
         </div>

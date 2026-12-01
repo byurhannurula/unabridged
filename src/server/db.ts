@@ -26,6 +26,8 @@ export type FeedRow = {
   etag: string | null;
   last_modified: string | null;
   snapshot: string | null;
+  /** When an alert said this feed keeps failing; cleared when it works again. */
+  alerted_at: number | null;
 };
 
 export type FetchRow = {
@@ -181,6 +183,9 @@ const MIGRATIONS: ((database: DatabaseSync) => void)[] = [
         feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE
       );
     `);
+  },
+  (database) => {
+    database.exec('ALTER TABLE feeds ADD COLUMN alerted_at INTEGER');
   },
 ];
 

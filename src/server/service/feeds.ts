@@ -4,6 +4,7 @@ import { applyLinkMode } from '../extract/clean.ts';
 import { FeedParseError, parseFeed, type FeedItem, type ParsedFeed } from '../feed/parse.ts';
 import type { OutputFeed, OutputItem } from '../feed/render.ts';
 import { httpGet, HttpError, type FetchResult } from '../http.ts';
+import { checkFeedAlert } from '../notify.ts';
 import { getArticle, isDue } from '../store/articles.ts';
 import {
   logFetch,
@@ -124,7 +125,9 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
       items_cached: 0,
       trigger,
     });
+    void checkFeedAlert(feed.id);
     if (stale && previous) return assemble(previous, options, selfUrl, feed.name, adapterFor(feed.url));
+    if (caught instanceof HttpError && caught.blocked) throw new RequestError(error, 403);
     throw new RequestError(`Could not load source: ${error}`, httpStatus && httpStatus < 500 ? 502 : 504);
   }
 
@@ -158,6 +161,7 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
     items_cached: items.length - jobs.length,
     trigger,
   });
+  void checkFeedAlert(feed.id);
 
   // Jobs past the response budget finish in the background; record the final failure count when they do.
   void all.then(() => setFetchFailedCount(fetchId, countFailed(items)));

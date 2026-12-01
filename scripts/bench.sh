@@ -9,7 +9,7 @@ DATA=$(mktemp -d)
 
 node scripts/fixture-server.ts "$FIXTURE_PORT" >/dev/null &
 FIXTURE_PID=$!
-PORT=$APP_PORT DATA_DIR=$DATA SITE_CONFIG_UPDATE_HOURS=0 PER_HOST_DELAY_MS=0 node dist/server/index.js >/dev/null &
+PORT=$APP_PORT DATA_DIR=$DATA ALLOW_PRIVATE_HOSTS=127.0.0.1 SITE_CONFIG_UPDATE_HOURS=0 PER_HOST_DELAY_MS=0 node dist/server/index.js >/dev/null &
 APP_PID=$!
 trap 'kill $FIXTURE_PID $APP_PID 2>/dev/null; wait 2>/dev/null; rm -rf "$DATA"' EXIT
 

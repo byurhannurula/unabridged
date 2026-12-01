@@ -144,3 +144,39 @@ export function logFetch(entry: FetchLog): number {
 export function setFetchFailedCount(fetchId: number, failed: number): void {
   db.prepare('UPDATE fetches SET items_failed = ? WHERE id = ?').run(failed, fetchId);
 }
+
+export type FeedHealth = {
+  fetches7d: number;
+  failures7d: number;
+  /** Average time of the fetches in the last 7 days, in milliseconds. */
+  averageMs: number | null;
+  /** Failed fetches since the last one that worked. */
+  failingInRow: number;
+};
+
+const FAILED = "status IN ('error', 'stale')";
+
+export function feedHealth(id: number): FeedHealth {
+  const week = db
+    .prepare(
+      `SELECT COUNT(*) AS total, SUM(${FAILED}) AS failed, AVG(duration_ms) AS average
+       FROM fetches WHERE feed_id = ? AND started_at > ?`,
+    )
+    .get(id, Date.now() - 7 * 86_400_000) as { total: number; failed: number | null; average: number | null };
+  const { at } = db
+    .prepare(`SELECT MAX(started_at) AS at FROM fetches WHERE feed_id = ? AND status IN ('ok', 'not_modified')`)
+    .get(id) as { at: number | null };
+  const { n } = db
+    .prepare(`SELECT COUNT(*) AS n FROM fetches WHERE feed_id = ? AND ${FAILED} AND started_at > ?`)
+    .get(id, at ?? 0) as { n: number };
+  return {
+    fetches7d: week.total,
+    failures7d: week.failed ?? 0,
+    averageMs: week.average === null ? null : Math.round(week.average),
+    failingInRow: n,
+  };
+}
+
+export function setAlertedAt(id: number, at: number | null): void {
+  db.prepare('UPDATE feeds SET alerted_at = ? WHERE id = ?').run(at, id);
+}

@@ -37,6 +37,7 @@ export type FeedSummary = {
   request_count: number;
   recent: { status: FetchStatus; started_at: number; items_failed: number }[];
   articles: { ok: number; failed: number };
+  health: { fetches7d: number; failures7d: number; averageMs: number | null; failingInRow: number };
 };
 
 export type FetchEntry = {
@@ -107,6 +108,8 @@ export type Stats = {
   uptimeMs: number;
   rules: { files: number; customFiles: number; updatedAt: number | null; error: string | null; updating: boolean };
   links: { base: string; fromConfig: boolean; keyRequired: boolean };
+  /** Null when NOTIFY_URL is not set. */
+  alerts: { format: 'ntfy' | 'json'; afterFailures: number } | null;
   version: string;
 };
 
