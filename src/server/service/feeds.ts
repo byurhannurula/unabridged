@@ -61,7 +61,7 @@ function getArticle(url: string): ArticleRow | undefined {
   return db.prepare('SELECT * FROM articles WHERE url = ?').get(url) as ArticleRow | undefined;
 }
 
-function saveArticle(feedId: number | null, result: ExtractResult, previous: ArticleRow | undefined): ArticleRow {
+function saveArticle(feedId: number | null, result: ExtractResult, previous: ArticleRow | undefined, feedTitle: string | null): ArticleRow {
   const ok = !result.error && Boolean(result.content);
   const attempts = ok ? 1 : (previous && previous.status === 'failed' ? previous.attempts + 1 : 1);
   const retryAt = ok ? null : Date.now() + RETRY_MINUTES[Math.min(attempts - 1, RETRY_MINUTES.length - 1)] * 60_000;
@@ -79,7 +79,7 @@ function saveArticle(feedId: number | null, result: ExtractResult, previous: Art
   ).run(
     result.url,
     feedId,
-    result.title,
+    result.title ?? feedTitle ?? previous?.title ?? null,
     result.author,
     result.published,
     result.content,
@@ -100,12 +100,12 @@ function saveArticle(feedId: number | null, result: ExtractResult, previous: Art
 
 const inflight = new Map<string, Promise<ArticleRow>>();
 
-export function extractAndStore(url: string, feedId: number | null, feedContent: string | null): Promise<ArticleRow> {
+export function extractAndStore(url: string, feedId: number | null, feedContent: string | null, feedTitle: string | null = null): Promise<ArticleRow> {
   let task = inflight.get(url);
   if (!task) {
     const previous = getArticle(url);
     task = extractArticle({ url, feedContent })
-      .then((result) => saveArticle(feedId, result, previous))
+      .then((result) => saveArticle(feedId, result, previous, feedTitle))
       .finally(() => inflight.delete(url));
     inflight.set(url, task);
   }
@@ -189,7 +189,7 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
   for (const item of items) {
     const article = getArticle(item.url);
     const due = !article || (article.status === 'failed' && (article.next_retry_at ?? 0) <= now);
-    if (due) jobs.push(extractAndStore(item.url, feed.id, item.content ?? item.summary));
+    if (due) jobs.push(extractAndStore(item.url, feed.id, item.content ?? item.summary, item.title || null));
     else cached++;
   }
 
