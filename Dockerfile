@@ -1,13 +1,20 @@
+# syntax=docker/dockerfile:1
+
 FROM node:24-alpine AS build
 WORKDIR /app
-RUN npm install -g pnpm@12.18.0
+# pnpm version comes from the packageManager field; LEFTHOOK=0 skips git hook setup.
+ENV LEFTHOOK=0
+RUN corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm build
+RUN pnpm run build
 
 # The server is bundled into one file, so the runtime image needs no node_modules.
 FROM node:24-alpine
+LABEL org.opencontainers.image.title="Unabridged" \
+      org.opencontainers.image.description="Self-hosted full-text RSS for any feed reader" \
+      org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production \
     PORT=8080 \
     DATA_DIR=/data \
