@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // DOM types describe the linkedom documents the extractor works on.
+    "lib": ["es2023", "dom"],
+    "types": ["node"]
+  },
+  "include": ["src", "scripts", "vite.config.ts", "vite.server.config.ts"]
+}

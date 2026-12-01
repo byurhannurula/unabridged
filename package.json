@@ -2,18 +2,23 @@
   "name": "unabridged",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
+  "description": "Self-hosted full-text RSS: turns summary feeds into full-article feeds for any feed reader.",
   "license": "MIT",
-  "engines": {
-    "node": ">=24"
-  },
+  "type": "module",
   "scripts": {
     "dev": "node --watch src/server/index.ts",
     "dev:web": "vite",
-    "build": "vite build && vite build -c vite.server.config.ts",
+    "build": "pnpm run build:web && pnpm run build:server",
+    "build:web": "vite build",
+    "build:server": "vite build -c vite.server.config.ts",
     "start": "node dist/server/index.js",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test 'src/**/*.test.ts'"
+    "typecheck": "tsc -p tsconfig.server.json && tsc -p tsconfig.web.json",
+    "lint": "oxlint --deny-warnings",
+    "lint:fix": "oxlint --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "test": "node --test 'src/**/*.test.ts'",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
@@ -30,9 +35,16 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "lefthook": "^2.2.4",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
-  }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.18.0"
 }
