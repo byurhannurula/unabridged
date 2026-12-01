@@ -1,7 +1,6 @@
 import { Scale, Tag } from 'lucide-react';
 
 const REPO = 'https://github.com/byurhannurula/unabridged';
-const YEAR = new Date().getFullYear();
 
 // Lucide dropped brand icons, so this is the GitHub mark from simple-icons (CC0).
 function GitHubIcon() {
@@ -15,12 +14,6 @@ function GitHubIcon() {
 export function Footer() {
   return (
     <footer className="site-footer">
-      <span>
-        © {YEAR}{' '}
-        <a href="https://github.com/byurhannurula" rel="author">
-          Byurhan Nurula
-        </a>
-      </span>
       <nav aria-label="Project">
         <a href={`${REPO}/releases`}>
           <Tag aria-hidden size={14} />v{__APP_VERSION__}
