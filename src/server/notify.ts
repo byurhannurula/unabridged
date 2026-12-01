@@ -39,10 +39,13 @@ function ntfyRequest(alert: Alert): { url: string; body: unknown } {
   };
 }
 
-// One body that Discord (content), Slack (text), Gotify (title, message) and custom scripts all read.
+// One body that Discord (content), Slack (text), Gotify (title, message, priority, extras) and custom scripts all read.
 function jsonRequest(alert: Alert): { url: string; body: unknown } {
   const text = `${alert.title}\n${alert.message}${alert.link ? `\n${alert.link}` : ''}`;
-  return { url: config.notifyUrl, body: { ...alert, content: text, text } };
+  // Gotify phones only make a sound from priority 4; 8 and up is high.
+  const priority = alert.event === 'failing' ? 8 : 5;
+  const extras = alert.link ? { 'client::notification': { click: { url: alert.link } } } : undefined;
+  return { url: config.notifyUrl, body: { ...alert, content: text, text, priority, extras } };
 }
 
 export async function sendAlert(alert: Alert): Promise<void> {

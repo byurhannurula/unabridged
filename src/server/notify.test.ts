@@ -43,6 +43,21 @@ function fetchResult(feedId: number, status: 'ok' | 'error') {
   });
 }
 
+test('the JSON format carries Gotify fields', async () => {
+  config.notifyFormat = 'json';
+  const feed = createFeed('https://gotify.example.com/feed.xml', parseOptions({}), 'Example gotify');
+  for (let i = 0; i < 3; i++) fetchResult(feed.id, 'error');
+  received.length = 0;
+  await checkFeedAlert(feed.id);
+  assert.equal(received.length, 1);
+  assert.equal(received[0].url, '/unabridged-alerts');
+  assert.equal(received[0].body.title, 'Example gotify is failing');
+  assert.match(String(received[0].body.message), /3 fetches failed in a row/);
+  assert.equal(received[0].body.priority, 8);
+  config.notifyFormat = 'ntfy';
+  received.length = 0;
+});
+
 test('one alert after the set number of failures, and one when the feed works again', async () => {
   const feed = createFeed('https://alerts.example.com/feed.xml', parseOptions({}), 'Example alerts');
   markFeedFailure(feed.id, 'error', 'HTTP 503');

@@ -32,7 +32,13 @@ It replaces the [FiveFilters Full-Text RSS](https://www.fivefilters.org/full-tex
 - **Reddit.** Follow a subreddit (hot, new or top of the week), a user, or a keyword search, site-wide or in one
   subreddit. Type `r/name` or paste a Reddit search address. Link posts get the shared article in full, plus a link to
   the comments.
-
+- **Alerts.** Get a message on ntfy, Gotify, Discord, Slack or any webhook when a feed keeps failing, and again when
+  it works. Each feed page shows how often it worked in the last 7 days, the average fetch time and the failures in a
+  row.
+- **Safe by default.** It does not fetch addresses inside your network, so a pasted URL cannot reach your router or
+  other containers. You can allow single hosts.
+- **Light on your reader.** Feeds are gzip-compressed, and a reader that asks again gets `304 Not Modified` when
+  nothing changed.
 - **Filters per feed.** Keep or drop items by keyword or age, before any page is fetched.
 - **A rule editor.** Test how one page is extracted, step by step, then save a custom rule for that site.
 - **Rule tests.** Run a rule's own `test_url` and `test_contains` checks from the Site rules page.
@@ -123,7 +129,7 @@ App settings:
 | `ARTICLE_TTL_DAYS` / `LOG_RETENTION_DAYS` | `30` / `30`                | How long to keep cached articles and fetch history.                                                                           |
 | `ALLOW_PRIVATE_HOSTS`                     | empty                      | Hosts that may point to private addresses, like `rss.home.lan 192.168.1.20`. `*` allows all.                                  |
 | `NOTIFY_URL`                              | empty                      | Send an alert here when a feed keeps failing, and again when it works. An ntfy topic URL or any webhook.                      |
-| `NOTIFY_FORMAT`                           | `json`                     | `ntfy` for ntfy. `json` works with Discord, Slack, Gotify and your own scripts.                                               |
+| `NOTIFY_FORMAT`                           | `json`                     | `ntfy` for ntfy. `json` works with Gotify, Discord, Slack and your own scripts.                                               |
 | `NOTIFY_TOKEN`                            | empty                      | Sent as `Authorization: Bearer …`, for a protected ntfy topic.                                                                |
 | `NOTIFY_AFTER_FAILURES`                   | `3`                        | Failed fetches in a row before the alert.                                                                                     |
 
@@ -156,6 +162,16 @@ Set `NOTIFY_URL` to get a message when a feed fails 3 times in a row, and one wh
 NOTIFY_URL=https://ntfy.sh/your-secret-topic
 NOTIFY_FORMAT=ntfy
 ```
+
+For [Gotify](https://gotify.net), create an application in Gotify and use its token. The default `json` format is
+correct:
+
+```sh
+NOTIFY_URL=https://gotify.example.com/message?token=YOUR_APP_TOKEN
+```
+
+The `json` format also works for Discord and Slack webhooks. It sends `title`, `message`, `priority`, `event`, `link`
+and `feed`, so your own scripts can read it too. Set `PUBLIC_URL`, and the alert links to the feed's page.
 
 The Activity page has a button that sends a test alert.
 
