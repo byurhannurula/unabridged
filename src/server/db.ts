@@ -67,7 +67,8 @@ export type ArticleRow = {
 
 fs.mkdirSync(path.dirname(config.dbPath), { recursive: true });
 
-export const db = new DatabaseSync(config.dbPath);
+// Wait for a lock instead of failing at once, for example while a second process migrates.
+export const db = new DatabaseSync(config.dbPath, { timeout: 5000 });
 
 db.exec(`
   PRAGMA journal_mode = WAL;

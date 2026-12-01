@@ -37,3 +37,7 @@ updates:
       day: monday
     cooldown:
       default-days: 2
+    # Odd Node majors are never LTS. Move to the next even major by hand, together with .node-version.
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']

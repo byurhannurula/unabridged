@@ -17,7 +17,7 @@
     "lint:fix": "oxlint --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
-    "test": "node --test 'src/**/*.test.ts'",
+    "test": "node --import ./src/server/test-setup.ts --test 'src/**/*.test.ts'",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test"
   },
   "dependencies": {
