@@ -10,6 +10,11 @@ export type FeedOptions = { max: number; links: LinkMode; exclude: boolean; summ
 export type FeedSummary = {
   id: number;
   url: string;
+  slug: string;
+  name: string | null;
+  displayName: string;
+  /** Stable address for feed readers, built on the server from PUBLIC_URL. */
+  readerUrl: string;
   title: string | null;
   site_url: string | null;
   options: FeedOptions;
@@ -91,6 +96,7 @@ export type Stats = {
   memory: { rss: number; heapUsed: number };
   uptimeMs: number;
   rules: { files: number; customFiles: number; updatedAt: number | null; error: string | null; updating: boolean };
+  links: { base: string; fromConfig: boolean; keyRequired: boolean };
   version: string;
 };
 
@@ -184,9 +190,9 @@ export function useResource<T>(path: string | null, refreshMs = 0) {
   return useAsync<T>(path, () => api<T>(path!), refreshMs);
 }
 
-export function fullTextUrl(feed: Pick<FeedSummary, 'url' | 'options'>): string {
-  const params = new URLSearchParams({ url: feed.url, max: String(feed.options.max), links: feed.options.links });
-  if (feed.options.exclude) params.set('exc', '1');
-  if (feed.options.summary) params.set('summary', '1');
-  return `${location.origin}/makefulltextfeed.php?${params}`;
-}
+export type ImportResult = {
+  title: string | null;
+  source: string;
+  status: 'added' | 'exists' | 'skipped';
+  slug?: string;
+};

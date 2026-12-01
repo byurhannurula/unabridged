@@ -1,6 +1,9 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { api, fullTextUrl, useResource, type FeedSummary, type LinkMode } from '../api.ts';
-import { CopyField, Drawer, Empty, Notice, RelTime, Ribbon, StatusBadge } from '../components/ui.tsx';
+import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { api, useResource, type FeedOptions, type FeedSummary, type ImportResult } from '../api.ts';
+import { FeedOptionsFields } from '../components/FeedOptionsFields.tsx';
+import { PublicUrlNotice } from '../components/PublicUrlNotice.tsx';
+import { CopyButton, Drawer, Empty, Notice, RelTime, Ribbon, StatusBadge } from '../components/ui.tsx';
+import { useAction } from '../hooks.ts';
 import { Link, navigate } from '../router.tsx';
 
 export function host(url: string): string {
@@ -18,7 +21,8 @@ function needsAttention(feed: FeedSummary): boolean {
 function Summary({ feeds }: { feeds: FeedSummary[] }) {
   const failing = feeds.filter((f) => f.last_status === 'error');
   const stale = feeds.filter((f) => f.last_status === 'stale');
-  const healthy = feeds.length - failing.length - stale.length;
+  const pending = feeds.filter((f) => f.last_status === 'pending');
+  const healthy = feeds.length - failing.length - stale.length - pending.length;
   return (
     <p className="lede">
       <strong>
@@ -30,34 +34,38 @@ function Summary({ feeds }: { feeds: FeedSummary[] }) {
           {failing.slice(0, 3).map((f, i) => (
             <span key={f.id}>
               {i > 0 && ', '}
-              <Link href={`/feeds/${f.id}`}>{f.title ?? host(f.url)}</Link>
+              <Link href={`/feeds/${f.id}`}>{f.displayName}</Link>
             </span>
           ))}
           {failing.length > 3 && ` and ${failing.length - 3} more`}.{' '}
         </>
       )}
       {stale.length > 0 &&
-        `${stale.length === 1 ? 'One feed is' : `${stale.length} feeds are`} served from the last good copy, so readers still get articles.`}
-      {failing.length === 0 && stale.length === 0 && 'Every feed loaded on its last fetch.'}
+        `${stale.length === 1 ? 'One feed is' : `${stale.length} feeds are`} served from the last good copy, so readers still get articles. `}
+      {pending.length > 0 && `${pending.length} not fetched yet. `}
+      {failing.length === 0 && stale.length === 0 && pending.length === 0 && 'Every feed loaded on its last fetch.'}
     </p>
   );
 }
 
 type Filter = 'all' | 'problems';
+type Panel = 'add' | 'import' | null;
 
 export function Feeds() {
   const { data, error, reload } = useResource<FeedSummary[]>('/feeds', 15_000);
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [panel, setPanel] = useState<Panel>(null);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data ?? []).filter((f) => {
       if (filter === 'problems' && !needsAttention(f)) return false;
-      return !q || (f.title ?? '').toLowerCase().includes(q) || f.url.toLowerCase().includes(q);
+      return !q || f.displayName.toLowerCase().includes(q) || f.url.toLowerCase().includes(q) || f.slug.includes(q);
     });
   }, [data, filter, query]);
+
+  const allAddresses = (data ?? []).map((f) => `${f.displayName}\t${f.readerUrl}`).join('\n');
 
   return (
     <section className="page">
@@ -66,11 +74,17 @@ export function Feeds() {
           <h1>Feeds</h1>
           {data && data.length > 0 && <Summary feeds={data} />}
         </div>
-        <button type="button" className="button button-primary" onClick={() => setAdding(true)}>
-          Add feed
-        </button>
+        <div className="actions">
+          <button type="button" className="button" onClick={() => setPanel('import')}>
+            Import
+          </button>
+          <button type="button" className="button button-primary" onClick={() => setPanel('add')}>
+            Add feed
+          </button>
+        </div>
       </header>
 
+      <PublicUrlNotice />
       <Notice tone="error">{error}</Notice>
 
       {data && data.length > 0 && (
@@ -84,26 +98,34 @@ export function Feeds() {
               Needs attention {data.filter(needsAttention).length}
             </button>
           </fieldset>
-          <input
-            className="search"
-            type="search"
-            placeholder="Search feeds"
-            aria-label="Search feeds"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <div className="actions">
+            <input
+              className="search"
+              type="search"
+              placeholder="Search feeds"
+              aria-label="Search feeds"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <CopyButton value={allAddresses} label="Copy all addresses" />
+          </div>
         </div>
       )}
 
       {data && data.length === 0 && (
         <Empty title="No feeds yet">
           <p>
-            Add a feed here, or point your feed reader at <code>/makefulltextfeed.php?url=…</code>. Every feed a reader
-            asks for shows up in this list on its own.
+            Add a feed, or import the OPML export from your feed reader. Old Full-Text RSS addresses in the file are
+            converted for you.
           </p>
-          <button type="button" className="button button-primary" onClick={() => setAdding(true)}>
-            Add feed
-          </button>
+          <div className="actions center">
+            <button type="button" className="button" onClick={() => setPanel('import')}>
+              Import OPML
+            </button>
+            <button type="button" className="button button-primary" onClick={() => setPanel('add')}>
+              Add feed
+            </button>
+          </div>
         </Empty>
       )}
 
@@ -112,8 +134,8 @@ export function Feeds() {
           {visible.map((feed) => (
             <li key={feed.id} className={`feed-row feed-row-${feed.last_status}`}>
               <Link className="feed-link" href={`/feeds/${feed.id}`}>
-                <span className="feed-name">{feed.title ?? host(feed.url)}</span>
-                <span className="feed-host">{host(feed.site_url ?? feed.url)}</span>
+                <span className="feed-name">{feed.displayName}</span>
+                <span className="feed-host">/f/{feed.slug}</span>
               </Link>
               <StatusBadge status={feed.last_status} />
               <Ribbon ticks={feed.recent} />
@@ -124,6 +146,7 @@ export function Feeds() {
               <span className="feed-time">
                 <RelTime at={feed.last_fetch_at} />
               </span>
+              <CopyButton value={feed.readerUrl} label="Copy address" className="button button-small" />
             </li>
           ))}
         </ul>
@@ -131,16 +154,19 @@ export function Feeds() {
       {data && data.length > 0 && visible.length === 0 && <Empty title="No feeds match this filter" />}
 
       <AddFeed
-        open={adding}
-        onClose={() => setAdding(false)}
+        open={panel === 'add'}
+        onClose={() => setPanel(null)}
         onAdded={(feed) => {
           reload();
           navigate(`/feeds/${feed.id}`);
         }}
       />
+      <ImportFeeds open={panel === 'import'} onClose={() => setPanel(null)} onImported={reload} />
     </section>
   );
 }
+
+const DEFAULT_OPTIONS: FeedOptions = { max: 10, links: 'preserve', exclude: false, summary: false };
 
 function AddFeed({
   open,
@@ -152,30 +178,19 @@ function AddFeed({
   onAdded: (feed: FeedSummary) => void;
 }) {
   const [url, setUrl] = useState('');
-  const [max, setMax] = useState(10);
-  const [links, setLinks] = useState<LinkMode>('preserve');
-  const [exclude, setExclude] = useState(false);
-  const [summary, setSummary] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [options, setOptions] = useState(DEFAULT_OPTIONS);
+  const action = useAction();
 
-  const options = { max, links, exclude, summary };
-  const address = url.trim() ? fullTextUrl({ url: url.trim(), options }) : '';
-
-  const submit = async (event: FormEvent) => {
+  const submit = (event: FormEvent) => {
     event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      const feed = await api<FeedSummary>('/feeds', { method: 'POST', json: { url: url.trim(), ...options } });
+    void action.run('add', async () => {
+      const feed = await api<FeedSummary>('/feeds', { method: 'POST', json: { url: url.trim(), name, ...options } });
       onClose();
       setUrl('');
+      setName('');
       onAdded(feed);
-    } catch (caught) {
-      setError((caught as Error).message);
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   return (
@@ -191,36 +206,98 @@ function AddFeed({
             onChange={(e) => setUrl(e.target.value)}
           />
         </label>
-        <div className="field-row">
-          <label className="field">
-            <span className="field-label">Articles per fetch</span>
-            <input type="number" min={1} max={100} value={max} onChange={(e) => setMax(Number(e.target.value) || 10)} />
-          </label>
-          <label className="field">
-            <span className="field-label">Links in articles</span>
-            <select value={links} onChange={(e) => setLinks(e.target.value as LinkMode)}>
-              <option value="preserve">Keep links</option>
-              <option value="footnotes">Move to footnotes</option>
-              <option value="remove">Remove links</option>
-            </select>
-          </label>
-        </div>
-        <label className="check">
-          <input type="checkbox" checked={exclude} onChange={(e) => setExclude(e.target.checked)} />
-          Leave out articles when full text cannot be found
+        <label className="field">
+          <span className="field-label">Name (optional)</span>
+          <input placeholder="Uses the feed’s own title" value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        <label className="check">
-          <input type="checkbox" checked={summary} onChange={(e) => setSummary(e.target.checked)} />
-          Keep the short excerpt as the item description
-        </label>
-        {address && <CopyField label="Address for your feed reader" value={address} />}
-        <Notice tone="error">{error}</Notice>
+        <FeedOptionsFields value={options} onChange={setOptions} />
+        <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
         <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={busy || !url.trim()}>
-            {busy ? 'Fetching feed…' : 'Add and fetch'}
+          <button type="submit" className="button button-primary" disabled={action.busy !== null || !url.trim()}>
+            {action.busy ? 'Fetching feed…' : 'Add and fetch'}
           </button>
         </div>
       </form>
+    </Drawer>
+  );
+}
+
+const IMPORT_LABEL: Record<ImportResult['status'], string> = {
+  added: 'Added',
+  exists: 'Already here',
+  skipped: 'Skipped, already an Unabridged address',
+};
+
+function ImportFeeds({ open, onClose, onImported }: { open: boolean; onClose: () => void; onImported: () => void }) {
+  const [opml, setOpml] = useState('');
+  const [results, setResults] = useState<ImportResult[] | null>(null);
+  const action = useAction();
+
+  const readFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) setOpml(await file.text());
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void action.run('import', async () => {
+      const imported = await api<ImportResult[]>('/feeds/import', { method: 'POST', json: { opml } });
+      setResults(imported);
+      onImported();
+      const added = imported.filter((r) => r.status === 'added').length;
+      return `Added ${added} of ${imported.length} feeds. They fetch on the first reader request, or when you press Fetch now.`;
+    });
+  };
+
+  return (
+    <Drawer open={open} onClose={onClose} title="Import feeds">
+      <form className="form" onSubmit={submit}>
+        <p className="muted">
+          Export OPML from your feed reader and load it here. Addresses like <code>…/makefulltextfeed.php?url=…</code>{' '}
+          from any Full-Text RSS server become their source feed, with the same options.
+        </p>
+        <label className="field">
+          <span className="field-label">OPML file</span>
+          <input type="file" accept=".opml,.xml,text/xml,text/x-opml" onChange={readFile} />
+        </label>
+        <label className="field">
+          <span className="field-label">Or paste the OPML</span>
+          <textarea rows={8} value={opml} onChange={(e) => setOpml(e.target.value)} spellCheck={false} />
+        </label>
+        <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
+        <div className="form-actions">
+          <button type="submit" className="button button-primary" disabled={action.busy !== null || !opml.trim()}>
+            {action.busy ? 'Importing…' : 'Import feeds'}
+          </button>
+        </div>
+      </form>
+      {results && results.length > 0 && (
+        <div className="table-wrap import-results">
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">Feed</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {results.map((r) => (
+                <tr key={r.source}>
+                  <td>
+                    <strong>{r.title ?? host(r.source)}</strong>
+                    <div className="small muted break">{r.source}</div>
+                  </td>
+                  <td>
+                    {IMPORT_LABEL[r.status]}
+                    {r.slug && <div className="small muted">/f/{r.slug}</div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {results && <p className="muted small">Next: copy each feed’s address from the list into your reader.</p>}
     </Drawer>
   );
 }

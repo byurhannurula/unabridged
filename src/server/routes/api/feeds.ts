@@ -1,0 +1,139 @@
+import { Hono } from 'hono';
+import { db, type FeedRow, type FetchRow } from '../../db.ts';
+import { parseOpml } from '../../feed/opml.ts';
+import { baseUrl, readerUrl } from '../../links.ts';
+import { extractAndStore } from '../../service/articles.ts';
+import { serveFeed } from '../../service/feeds.ts';
+import { normalizeUrl, parseOptions, storedOptions, type FeedOptions } from '../../service/options.ts';
+import { failedArticleUrls } from '../../store/articles.ts';
+import { createFeed, getFeed, getFeedByUrl, listFeeds, updateFeed, type FeedPatch } from '../../store/feeds.ts';
+
+export const feeds = new Hono();
+
+type FeedSummary = Omit<FeedRow, 'snapshot' | 'etag' | 'last_modified' | 'options'> & {
+  options: FeedOptions;
+  displayName: string;
+  readerUrl: string;
+  recent: { status: string; started_at: number; items_failed: number }[];
+  articles: { ok: number; failed: number };
+};
+
+function summarize(row: FeedRow, base: string): FeedSummary {
+  const { snapshot: _s, etag: _e, last_modified: _l, ...rest } = row;
+  const recent = db
+    .prepare('SELECT status, started_at, items_failed FROM fetches WHERE feed_id = ? ORDER BY started_at DESC LIMIT 24')
+    .all(row.id) as FeedSummary['recent'];
+  const counts = db
+    .prepare(`SELECT SUM(status = 'ok') AS ok, SUM(status = 'failed') AS failed FROM articles WHERE feed_id = ?`)
+    .get(row.id) as { ok: number | null; failed: number | null };
+  return {
+    ...rest,
+    options: storedOptions(row.options),
+    displayName: row.name ?? row.title ?? row.url,
+    readerUrl: readerUrl(row, base),
+    recent: recent.toReversed(),
+    articles: { ok: counts.ok ?? 0, failed: counts.failed ?? 0 },
+  };
+}
+
+type OptionsBody = { max?: number; links?: string; exclude?: boolean; summary?: boolean };
+
+function optionsFrom(body: OptionsBody): FeedOptions {
+  return parseOptions({
+    max: String(body.max ?? ''),
+    links: body.links,
+    exc: body.exclude ? '1' : '',
+    summary: body.summary ? '1' : '',
+  });
+}
+
+function feedOr404(id: string): FeedRow {
+  const feed = getFeed(Number(id));
+  if (!feed) throw new NotFound('Feed not found');
+  return feed;
+}
+
+export class NotFound extends Error {}
+
+feeds.get('/', (c) => {
+  const base = baseUrl(c.req.url);
+  return c.json(listFeeds().map((row) => summarize(row, base)));
+});
+
+feeds.post('/', async (c) => {
+  const body = (await c.req.json()) as OptionsBody & { url: string; name?: string };
+  const feed = createFeed(normalizeUrl(body.url), optionsFrom(body), body.name?.trim() || null);
+  // Fetch once so the title, slug and first articles are ready; a failure still leaves the feed listed.
+  await serveFeed(feed, feed.url, 'manual').catch(() => null);
+  return c.json(summarize(getFeed(feed.id)!, baseUrl(c.req.url)), 201);
+});
+
+feeds.get('/:id', (c) => {
+  const row = feedOr404(c.req.param('id'));
+  const fetches = db
+    .prepare('SELECT * FROM fetches WHERE feed_id = ? ORDER BY started_at DESC LIMIT 100')
+    .all(row.id) as FetchRow[];
+  const articles = db
+    .prepare(
+      `SELECT url, title, author, published, method, rule_file, status, error, http_status, word_count, pages,
+              fetched_at, duration_ms, attempts, next_retry_at
+       FROM articles WHERE feed_id = ? ORDER BY fetched_at DESC LIMIT 200`,
+    )
+    .all(row.id);
+  return c.json({ feed: summarize(row, baseUrl(c.req.url)), fetches, articles });
+});
+
+feeds.patch('/:id', async (c) => {
+  const row = feedOr404(c.req.param('id'));
+  const body = (await c.req.json()) as OptionsBody & { url?: string; slug?: string; name?: string | null };
+  const patch: FeedPatch = {};
+  if (body.url !== undefined) patch.url = normalizeUrl(body.url);
+  if (body.slug !== undefined) patch.slug = body.slug.trim().toLowerCase();
+  if (body.name !== undefined) patch.name = body.name;
+  if (body.max !== undefined || body.links !== undefined || body.exclude !== undefined || body.summary !== undefined) {
+    patch.options = optionsFrom({ ...storedOptions(row.options), ...body });
+  }
+  return c.json(summarize(updateFeed(row.id, patch), baseUrl(c.req.url)));
+});
+
+feeds.post('/:id/refresh', async (c) => {
+  const row = feedOr404(c.req.param('id'));
+  const output = await serveFeed(row, row.url, 'manual');
+  return c.json({ items: output.items.length });
+});
+
+feeds.post('/:id/retry-failed', async (c) => {
+  const row = feedOr404(c.req.param('id'));
+  const results = await Promise.all(failedArticleUrls(row.id).map((url) => extractAndStore({ url, feedId: row.id })));
+  return c.json({ retried: results.length, ok: results.filter((r) => r.status === 'ok').length });
+});
+
+feeds.delete('/:id', (c) => {
+  db.prepare('DELETE FROM feeds WHERE id = ?').run(Number(c.req.param('id')));
+  return c.json({ ok: true });
+});
+
+export type ImportResult = {
+  title: string | null;
+  source: string;
+  status: 'added' | 'exists' | 'skipped';
+  slug?: string;
+};
+
+feeds.post('/import', async (c) => {
+  const { opml } = (await c.req.json()) as { opml: string };
+  const own = new URL(baseUrl(c.req.url));
+  const defaults = parseOptions({});
+  const results: ImportResult[] = parseOpml(opml).map((entry) => {
+    const source = new URL(entry.source);
+    if (source.host === own.host && source.pathname.startsWith('/f/')) {
+      return { title: entry.title, source: entry.source, status: 'skipped' };
+    }
+    const existing = getFeedByUrl(entry.source);
+    if (existing) return { title: entry.title, source: entry.source, status: 'exists', slug: existing.slug };
+    // Keep the name the reader showed; it also gives a readable slug.
+    const feed = createFeed(entry.source, entry.options ?? defaults, entry.title);
+    return { title: entry.title, source: entry.source, status: 'added', slug: feed.slug };
+  });
+  return c.json(results);
+});

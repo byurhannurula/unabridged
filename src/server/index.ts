@@ -5,15 +5,15 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { config } from './config.ts';
 import { getMeta, prune } from './db.ts';
-import { api } from './routes/api.ts';
-import { compat } from './routes/compat.ts';
+import { api } from './routes/api/index.ts';
+import { publicRoutes } from './routes/public.ts';
 import { listConfigs, updateSiteConfigs } from './siteconfig/store.ts';
 
 const app = new Hono();
 
 app.get('/healthz', (c) => c.text('ok'));
 app.route('/api', api);
-app.route('/', compat);
+app.route('/', publicRoutes);
 
 if (fs.existsSync(config.webDir)) {
   const root = path.relative(process.cwd(), config.webDir) || '.';

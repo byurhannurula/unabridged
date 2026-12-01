@@ -138,30 +138,48 @@ export function Notice({ children, tone = 'info' }: { children: ReactNode; tone?
   return <output className={tone === 'error' ? 'alert' : 'notice'}>{children}</output>;
 }
 
-export function CopyField({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const id = `copy-${label.toLowerCase().replace(/\W+/g, '-')}`;
+async function copyText(value: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    // Clipboard needs a secure context, so plain-http LAN hosts can refuse it.
+    return false;
+  }
+}
+
+/** Copy a value; on hosts without clipboard access, show it in a selectable field instead. */
+export function CopyButton({
+  value,
+  label = 'Copy',
+  className = 'button',
+}: {
+  value: string;
+  label?: string;
+  className?: string;
+}) {
+  const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
-      // Clipboard needs a secure context; plain-http LAN hosts fall back to a selected field.
-      inputRef.current?.select();
-    }
+    setState((await copyText(value)) ? 'copied' : 'manual');
+    setTimeout(() => setState('idle'), 1800);
   };
+  return (
+    <button type="button" className={className} onClick={copy} title={state === 'manual' ? value : undefined}>
+      {state === 'copied' ? 'Copied' : state === 'manual' ? 'Select and copy manually' : label}
+    </button>
+  );
+}
+
+export function CopyField({ value, label }: { value: string; label: string }) {
+  const id = `copy-${label.toLowerCase().replace(/\W+/g, '-')}`;
   return (
     <div className="copy-field">
       <label className="field-label" htmlFor={id}>
         {label}
       </label>
       <div className="copy-row">
-        <input id={id} ref={inputRef} readOnly value={value} onFocus={(e) => e.currentTarget.select()} />
-        <button type="button" className="button" onClick={copy}>
-          {copied ? 'Copied' : 'Copy'}
-        </button>
+        <input id={id} readOnly value={value} onFocus={(e) => e.currentTarget.select()} />
+        <CopyButton value={value} />
       </div>
     </div>
   );

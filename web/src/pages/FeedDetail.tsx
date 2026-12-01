@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { api, fullTextUrl, useResource, type ArticleEntry, type FeedSummary, type FetchEntry } from '../api.ts';
+import { useState, type FormEvent } from 'react';
+import { api, useResource, type ArticleEntry, type FeedSummary, type FetchEntry } from '../api.ts';
+import { FeedOptionsFields } from '../components/FeedOptionsFields.tsx';
 import {
   ArticleFrame,
   CopyField,
@@ -22,7 +23,7 @@ const TRIGGER: Record<string, string> = { request: 'Feed reader', manual: 'Manua
 
 export function FeedDetail({ id }: { id: string }) {
   const { data, error, reload } = useResource<Detail>(`/feeds/${id}`, 15_000);
-  const [tab, setTab] = useState<'articles' | 'history'>('articles');
+  const [tab, setTab] = useState<'articles' | 'history' | 'settings'>('articles');
   const [openArticle, setOpenArticle] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const action = useAction();
@@ -52,7 +53,7 @@ export function FeedDetail({ id }: { id: string }) {
       </nav>
       <header className="page-head">
         <div className="feed-title-block">
-          <h1>{feed.title ?? feed.url}</h1>
+          <h1>{feed.displayName}</h1>
           <p className="muted break">
             <a href={feed.url} target="_blank" rel="noreferrer">
               {feed.url}
@@ -89,7 +90,7 @@ export function FeedDetail({ id }: { id: string }) {
         <Ribbon ticks={feed.recent} size="large" />
       </div>
 
-      <CopyField label="Address for your feed reader" value={fullTextUrl(feed)} />
+      <CopyField label="Address for your feed reader" value={feed.readerUrl} />
 
       <div className="tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'articles'} onClick={() => setTab('articles')}>
@@ -98,10 +99,14 @@ export function FeedDetail({ id }: { id: string }) {
         <button type="button" role="tab" aria-selected={tab === 'history'} onClick={() => setTab('history')}>
           Fetch history {fetches.length}
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'settings'} onClick={() => setTab('settings')}>
+          Settings
+        </button>
       </div>
 
       {tab === 'articles' && <ArticleTable articles={articles} onOpen={setOpenArticle} />}
       {tab === 'history' && <FetchTable fetches={fetches} />}
+      {tab === 'settings' && <FeedSettings key={feed.id} feed={feed} onSaved={reload} />}
 
       <footer className="danger-zone">
         {confirmDelete ? (
@@ -296,5 +301,70 @@ function ArticleDrawer({
         </div>
       )}
     </Drawer>
+  );
+}
+
+function FeedSettings({ feed, onSaved }: { feed: FeedSummary; onSaved: () => void }) {
+  const [name, setName] = useState(feed.name ?? '');
+  const [slug, setSlug] = useState(feed.slug);
+  const [url, setUrl] = useState(feed.url);
+  const [options, setOptions] = useState(feed.options);
+  const action = useAction();
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void action.run('save', async () => {
+      await api(`/feeds/${feed.id}`, { method: 'PATCH', json: { name, slug, url, ...options } });
+      onSaved();
+      return slug === feed.slug ? 'Saved.' : `Saved. Readers must now use /f/${slug}; the old address stops working.`;
+    });
+  };
+
+  return (
+    <form className="form settings-form" onSubmit={submit}>
+      <label className="field">
+        <span className="field-label">Name</span>
+        <input
+          value={name}
+          placeholder={feed.title ?? 'Uses the feed’s own title'}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      <label className="field">
+        <span className="field-label">Address</span>
+        <span className="prefix-input">
+          <span aria-hidden="true">/f/</span>
+          <input
+            value={slug}
+            pattern="[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?"
+            onChange={(e) => setSlug(e.target.value.toLowerCase())}
+            aria-describedby="slug-help"
+          />
+        </span>
+        <span id="slug-help" className="small muted">
+          Lower-case letters, digits and dashes. Changing it breaks the old address in your reader.
+        </span>
+      </label>
+      <label className="field">
+        <span className="field-label">Source feed</span>
+        <input
+          type="url"
+          required
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          aria-describedby="source-help"
+        />
+        <span id="source-help" className="small muted">
+          Change this when the site moves its feed. Your reader keeps the same address.
+        </span>
+      </label>
+      <FeedOptionsFields value={options} onChange={setOptions} />
+      <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
+      <div className="actions">
+        <button type="submit" className="button button-primary" disabled={action.busy !== null}>
+          {action.busy ? 'Saving…' : 'Save settings'}
+        </button>
+      </div>
+    </form>
   );
 }

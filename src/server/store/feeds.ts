@@ -1,28 +1,69 @@
 import { db, type FeedRow, type FetchRow } from '../db.ts';
 import type { FeedOptions } from '../service/options.ts';
+import { SLUG_PATTERN, slugFromUrl, slugify, uniqueSlug } from '../slug.ts';
 
 export type Trigger = 'request' | 'manual';
+
+export class FeedConflictError extends Error {}
+
+const slugTaken = (excludeId: number) => (slug: string) =>
+  db.prepare('SELECT 1 FROM feeds WHERE slug = ? AND id != ?').get(slug, excludeId) !== undefined;
 
 export function getFeed(id: number): FeedRow | undefined {
   return db.prepare('SELECT * FROM feeds WHERE id = ?').get(id) as FeedRow | undefined;
 }
 
-/** Register a feed on first sight. Only client requests change its stored options and request count. */
-export function upsertFeed(url: string, options: FeedOptions, trigger: Trigger): FeedRow {
-  const now = Date.now();
-  const fromClient = trigger === 'request' ? 1 : 0;
-  db.prepare(
-    `INSERT INTO feeds(url, options, created_at, last_request_at, request_count) VALUES(?, ?, ?, ?, ?)
-     ON CONFLICT(url) DO UPDATE SET
-       options = CASE WHEN ? = 1 THEN excluded.options ELSE options END,
-       last_request_at = CASE WHEN ? = 1 THEN excluded.last_request_at ELSE last_request_at END,
-       request_count = request_count + ?`,
-  ).run(url, JSON.stringify(options), now, fromClient ? now : null, fromClient, fromClient, fromClient, fromClient);
-  return db.prepare('SELECT * FROM feeds WHERE url = ?').get(url) as FeedRow;
+export function getFeedBySlug(slug: string): FeedRow | undefined {
+  return db.prepare('SELECT * FROM feeds WHERE slug = ?').get(slug) as FeedRow | undefined;
 }
 
-export function setFeedOptions(id: number, options: FeedOptions): void {
-  db.prepare('UPDATE feeds SET options = ? WHERE id = ?').run(JSON.stringify(options), id);
+export function getFeedByUrl(url: string): FeedRow | undefined {
+  return db.prepare('SELECT * FROM feeds WHERE url = ?').get(url) as FeedRow | undefined;
+}
+
+export function listFeeds(): FeedRow[] {
+  return db.prepare('SELECT * FROM feeds ORDER BY COALESCE(name, title, url) COLLATE NOCASE').all() as FeedRow[];
+}
+
+export function createFeed(url: string, options: FeedOptions, name: string | null = null): FeedRow {
+  if (getFeedByUrl(url)) throw new FeedConflictError(`A feed for ${url} already exists`);
+  const slug = uniqueSlug(name ? slugify(name) : slugFromUrl(url), slugTaken(0));
+  const result = db
+    .prepare('INSERT INTO feeds(url, slug, slug_locked, name, options, created_at) VALUES(?, ?, ?, ?, ?, ?)')
+    .run(url, slug, name ? 1 : 0, name, JSON.stringify(options), Date.now());
+  return getFeed(Number(result.lastInsertRowid))!;
+}
+
+/** Count a reader request. Legacy query-string URLs also carry the options, so store those. */
+export function recordRequest(id: number, options?: FeedOptions): void {
+  db.prepare(
+    `UPDATE feeds SET request_count = request_count + 1, last_request_at = ?, options = COALESCE(?, options) WHERE id = ?`,
+  ).run(Date.now(), options ? JSON.stringify(options) : null, id);
+}
+
+export type FeedPatch = { url?: string; slug?: string; name?: string | null; options?: FeedOptions };
+
+export function updateFeed(id: number, patch: FeedPatch): FeedRow {
+  const feed = getFeed(id);
+  if (!feed) throw new FeedConflictError('Feed not found');
+  if (patch.url !== undefined && patch.url !== feed.url) {
+    if (getFeedByUrl(patch.url)) throw new FeedConflictError(`A feed for ${patch.url} already exists`);
+    // A new source invalidates the cached copy and its HTTP validators.
+    db.prepare('UPDATE feeds SET url = ?, snapshot = NULL, etag = NULL, last_modified = NULL WHERE id = ?').run(
+      patch.url,
+      id,
+    );
+  }
+  if (patch.slug !== undefined && patch.slug !== feed.slug) {
+    if (!SLUG_PATTERN.test(patch.slug))
+      throw new FeedConflictError('Use lower-case letters, digits and dashes for the address');
+    if (slugTaken(id)(patch.slug)) throw new FeedConflictError(`The address /f/${patch.slug} is already in use`);
+    db.prepare('UPDATE feeds SET slug = ?, slug_locked = 1 WHERE id = ?').run(patch.slug, id);
+  }
+  if (patch.name !== undefined)
+    db.prepare('UPDATE feeds SET name = ? WHERE id = ?').run(patch.name?.trim() || null, id);
+  if (patch.options) db.prepare('UPDATE feeds SET options = ? WHERE id = ?').run(JSON.stringify(patch.options), id);
+  return getFeed(id)!;
 }
 
 export function saveValidators(id: number, etag: string | null, lastModified: string | null): void {
@@ -31,6 +72,12 @@ export function saveValidators(id: number, etag: string | null, lastModified: st
 
 export function markFeedSuccess(id: number, update: { title: string; siteUrl: string | null; snapshot: string }): void {
   const now = Date.now();
+  const feed = getFeed(id);
+  // On the first successful fetch, swap the provisional host-based slug for one from the title, then keep it fixed.
+  if (feed && !feed.slug_locked && !feed.title) {
+    const slug = uniqueSlug(slugify(update.title), slugTaken(id));
+    db.prepare('UPDATE feeds SET slug = ?, slug_locked = 1 WHERE id = ?').run(slug, id);
+  }
   db.prepare(
     `UPDATE feeds SET title = ?, site_url = ?, snapshot = ?, last_fetch_at = ?, last_success_at = ?,
        last_status = 'ok', last_error = NULL WHERE id = ?`,

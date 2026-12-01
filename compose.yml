@@ -8,8 +8,11 @@ services:
     volumes:
       - unabridged-data:/data
     environment:
+      # Address your feed reader uses to reach this service. Every feed link in the UI is built from it,
+      # so a domain or port change only needs this one line. Leave empty to use the browser's address.
+      PUBLIC_URL: ${PUBLIC_URL:-}
       # Set API_KEY to require ?key=... on feed URLs and a key for the dashboard.
-      API_KEY: ''
+      API_KEY: ${API_KEY:-}
     mem_limit: 256m
 
 volumes:

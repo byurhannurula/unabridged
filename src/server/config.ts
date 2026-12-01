@@ -27,6 +27,8 @@ export const config = {
     'https://codeload.github.com/fivefilters/ftr-site-config/tar.gz/refs/heads/master',
   siteConfigUpdateHours: int('SITE_CONFIG_UPDATE_HOURS', 24),
   apiKey: process.env.API_KEY ?? '',
+  /** Public base address, like https://fulltext.example.com. Reader URLs in the UI and OPML use it. */
+  publicUrl: (process.env.PUBLIC_URL ?? '').trim().replace(/\/+$/, ''),
   userAgent: process.env.USER_AGENT ?? 'Unabridged/0.1 (self-hosted full-text feed reader)',
   fetchTimeoutMs: int('FETCH_TIMEOUT_MS', 15000),
   maxResponseBytes: int('MAX_RESPONSE_BYTES', 8 * 1024 * 1024),

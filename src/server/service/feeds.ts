@@ -9,32 +9,40 @@ import {
   logFetch,
   markFeedFailure,
   markFeedSuccess,
+  createFeed,
+  getFeed,
+  getFeedByUrl,
+  recordRequest,
   saveValidators,
   setFetchFailedCount,
-  upsertFeed,
   type Trigger,
 } from '../store/feeds.ts';
 import { extractAndStore, type ExtractJob } from './articles.ts';
-import { normalizeUrl, RequestError, type FeedOptions } from './options.ts';
+import { normalizeUrl, RequestError, storedOptions, type FeedOptions } from './options.ts';
 
 type Snapshot = Pick<ParsedFeed, 'title' | 'siteUrl' | 'description' | 'items'>;
 
 const FEED_ACCEPT = 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5';
 const refreshing = new Map<number, Promise<OutputFeed>>();
 
-/** Build the full-text version of a feed. Concurrent requests for one feed share one refresh. */
-export function buildFullTextFeed(
-  rawUrl: string,
-  options: FeedOptions,
-  selfUrl: string,
-  trigger: Trigger = 'request',
-): Promise<OutputFeed> {
-  const feed = upsertFeed(normalizeUrl(rawUrl), options, trigger);
+/** Build the full-text version of a stored feed. Concurrent requests for one feed share one refresh. */
+export function serveFeed(feed: FeedRow, selfUrl: string, trigger: Trigger = 'request'): Promise<OutputFeed> {
   const running = refreshing.get(feed.id);
   if (running) return running;
-  const task = refresh(feed, options, selfUrl, trigger).finally(() => refreshing.delete(feed.id));
+  const task = refresh(feed, storedOptions(feed.options), selfUrl, trigger).finally(() => refreshing.delete(feed.id));
   refreshing.set(feed.id, task);
   return task;
+}
+
+/**
+ * Serve a Full-Text RSS style request, where the query string carries the source URL and options.
+ * Unknown sources are registered, so they show up in the dashboard and get a stable /f/ address.
+ */
+export function serveByQuery(rawUrl: string, options: FeedOptions, selfUrl: string): Promise<OutputFeed> {
+  const url = normalizeUrl(rawUrl);
+  const existing = getFeedByUrl(url) ?? createFeed(url, options);
+  recordRequest(existing.id, options);
+  return serveFeed(getFeed(existing.id)!, selfUrl);
 }
 
 function titleOf(html: string, fallback: string): string {
@@ -114,7 +122,7 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
       items_cached: 0,
       trigger,
     });
-    if (stale && previous) return assemble(previous, options, selfUrl);
+    if (stale && previous) return assemble(previous, options, selfUrl, feed.name);
     throw new RequestError(`Could not load source: ${error}`, httpStatus && httpStatus < 500 ? 502 : 504);
   }
 
@@ -149,7 +157,7 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
 
   // Jobs past the response budget finish in the background; record the final failure count when they do.
   void all.then(() => setFetchFailedCount(fetchId, countFailed(items)));
-  return assemble(kept, options, selfUrl);
+  return assemble(kept, options, selfUrl, feed.name);
 }
 
 function toOutput(item: FeedItem, options: FeedOptions): OutputItem | null {
@@ -166,13 +174,13 @@ function toOutput(item: FeedItem, options: FeedOptions): OutputItem | null {
   };
 }
 
-function assemble(snapshot: Snapshot, options: FeedOptions, selfUrl: string): OutputFeed {
+function assemble(snapshot: Snapshot, options: FeedOptions, selfUrl: string, name: string | null): OutputFeed {
   const items = snapshot.items
     .slice(0, options.max)
     .map((item) => toOutput(item, options))
     .filter((item): item is OutputItem => item !== null);
   return {
-    title: snapshot.title,
+    title: name ?? snapshot.title,
     siteUrl: snapshot.siteUrl,
     description: snapshot.description,
     selfUrl,

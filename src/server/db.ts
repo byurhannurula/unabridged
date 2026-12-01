@@ -2,10 +2,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from './config.ts';
+import { slugFromUrl, uniqueSlug } from './slug.ts';
 
 export type FeedRow = {
   id: number;
   url: string;
+  /** Path segment of the stable reader URL: /f/<slug>. */
+  slug: string;
+  /** True once a person set the slug, so automatic renames stop. */
+  slug_locked: number;
+  /** Display name set by a person; overrides the feed's own title. */
+  name: string | null;
   title: string | null;
   site_url: string | null;
   options: string;
@@ -126,6 +133,43 @@ db.exec(`
     value TEXT
   );
 `);
+
+// Each entry runs once, in order; PRAGMA user_version records how many have run.
+const MIGRATIONS: ((database: DatabaseSync) => void)[] = [
+  (database) => {
+    database.exec(`
+      ALTER TABLE feeds ADD COLUMN slug TEXT;
+      ALTER TABLE feeds ADD COLUMN slug_locked INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE feeds ADD COLUMN name TEXT;
+    `);
+    const rows = database.prepare('SELECT id, url FROM feeds ORDER BY id').all() as { id: number; url: string }[];
+    const used = new Set<string>();
+    const update = database.prepare('UPDATE feeds SET slug = ? WHERE id = ?');
+    for (const row of rows) {
+      const slug = uniqueSlug(slugFromUrl(row.url), (s) => used.has(s));
+      used.add(slug);
+      update.run(slug, row.id);
+    }
+    database.exec('CREATE UNIQUE INDEX feeds_slug ON feeds(slug)');
+  },
+];
+
+function migrate(database: DatabaseSync): void {
+  const { user_version: version } = database.prepare('PRAGMA user_version').get() as { user_version: number };
+  for (let i = version; i < MIGRATIONS.length; i++) {
+    database.exec('BEGIN');
+    try {
+      MIGRATIONS[i](database);
+      database.exec(`PRAGMA user_version = ${i + 1}`);
+      database.exec('COMMIT');
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
+    }
+  }
+}
+
+migrate(db);
 
 export function getMeta(key: string): string | null {
   const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(key) as { value: string } | undefined;
