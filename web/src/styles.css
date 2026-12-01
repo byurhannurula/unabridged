@@ -256,6 +256,11 @@ main {
   overflow-wrap: anywhere;
 }
 
+.alert,
+.notice {
+  display: block;
+}
+
 .notice {
   padding: 10px 14px;
   border-radius: var(--radius-m);
@@ -378,6 +383,8 @@ textarea {
 
 .segmented {
   display: inline-flex;
+  margin: 0;
+  min-inline-size: 0;
   padding: 3px;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -546,52 +553,30 @@ textarea {
 /* Ribbon: the signature element. Each mark is one fetch. */
 
 .ribbon {
-  display: inline-flex;
-  align-items: flex-end;
-  gap: 2px;
+  display: block;
+  flex: none;
 }
 
-.tick {
-  width: 5px;
-  height: 20px;
-  border-radius: 1.5px;
-  background: var(--ok);
+.ribbon .tick-ok,
+.ribbon .tick-not_modified {
+  fill: var(--ok);
 }
 
-.ribbon-large {
-  gap: 3px;
-}
-
-.ribbon-large .tick {
-  width: 9px;
-  height: 44px;
-  border-radius: 2px;
-}
-
-.tick-partial {
-  background: linear-gradient(to top, var(--ok) 0 62%, var(--stale) 62% 100%);
-}
-
-.tick-stale {
-  background: var(--stale);
-}
-
-.tick-error {
-  background: var(--error);
-}
-
-.tick-not_modified {
-  background: var(--ok);
+.ribbon .tick-not_modified {
   opacity: 0.55;
 }
 
-.tick-empty {
-  background: var(--tick-empty);
-  height: 6px;
+.ribbon .tick-stale,
+.ribbon .tick-partial {
+  fill: var(--stale);
 }
 
-.ribbon-large .tick-empty {
-  height: 10px;
+.ribbon .tick-error {
+  fill: var(--error);
+}
+
+.ribbon .tick-empty {
+  fill: var(--tick-empty);
 }
 
 /* Feed list */

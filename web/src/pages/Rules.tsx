@@ -1,57 +1,86 @@
-import { useEffect, useState } from 'react';
+import { useDeferredValue, useState } from 'react';
 import { api, useResource, type Stats } from '../api.ts';
-import { Empty, RelTime } from '../components/ui.tsx';
+import { Empty, Notice, RelTime } from '../components/ui.tsx';
+import { useAction } from '../hooks.ts';
 
 type RuleList = { custom: string[]; standard: string[]; status: Stats['rules'] };
-type Selected = { source: 'custom' | 'standard'; name: string } | null;
+type Source = 'custom' | 'standard';
+type Selected = { source: Source; name: string };
+
+const NEW_RULE = '# Article body\nbody: //article\n';
+const VALID_NAME = /^[a-z0-9.\-_]+\.txt$/i;
+
+function RuleButtons({
+  names,
+  source,
+  selected,
+  onSelect,
+}: {
+  names: string[];
+  source: Source;
+  selected: Selected | null;
+  onSelect: (s: Selected) => void;
+}) {
+  return (
+    <ul>
+      {names.map((name) => (
+        <li key={name}>
+          <button
+            type="button"
+            aria-current={selected?.source === source && selected.name === name}
+            onClick={() => onSelect({ source, name })}
+          >
+            {name.replace(/\.txt$/, '')}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export function Rules() {
   const [query, setQuery] = useState('');
-  const [debounced, setDebounced] = useState('');
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query.trim()), 200);
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  const { data, reload } = useResource<RuleList>(`/rules?q=${encodeURIComponent(debounced)}`);
-  const [selected, setSelected] = useState<Selected>(null);
-  const [body, setBody] = useState('');
+  const search = useDeferredValue(query.trim());
+  const { data, reload } = useResource<RuleList>(`/rules?q=${encodeURIComponent(search)}`);
+  const [selected, setSelected] = useState<Selected | null>(null);
+  // An edited draft belongs to one file; switching files drops it.
+  const [draft, setDraft] = useState<{ key: string; text: string } | null>(null);
   const [newName, setNewName] = useState('');
-  const [message, setMessage] = useState<string | null>(null);
-  const [updating, setUpdating] = useState(false);
+  const action = useAction();
 
-  useEffect(() => {
-    if (!selected) return;
-    setMessage(null);
-    void api<{ body: string }>(`/rules/${selected.source}/${selected.name}`).then((r) => setBody(r.body));
-  }, [selected]);
+  const key = selected ? `${selected.source}/${selected.name}` : null;
+  const loaded = useResource<{ body: string }>(key && draft?.key !== key ? `/rules/${key}` : null);
+  const body = draft?.key === key ? draft.text : (loaded.data?.body ?? '');
 
-  const save = async (name: string) => {
-    await api(`/rules/custom/${name}`, { method: 'PUT', json: { body } });
-    setMessage(`Saved custom rule ${name}.`);
-    setSelected({ source: 'custom', name });
-    await reload();
+  const select = (next: Selected) => {
+    action.clear();
+    setDraft(null);
+    setSelected(next);
   };
 
-  const remove = async (name: string) => {
-    await api(`/rules/custom/${name}`, { method: 'DELETE' });
-    setMessage(`Deleted custom rule ${name}. The standard rule applies again, if there is one.`);
-    setSelected(null);
-    await reload();
-  };
+  const save = (name: string) =>
+    action.run('save', async () => {
+      await api(`/rules/custom/${name}`, { method: 'PUT', json: { body } });
+      setSelected({ source: 'custom', name });
+      setDraft({ key: `custom/${name}`, text: body });
+      reload();
+      return `Saved custom rule ${name}.`;
+    });
 
-  const updateStandard = async () => {
-    setUpdating(true);
-    try {
+  const remove = (name: string) =>
+    action.run('delete', async () => {
+      await api(`/rules/custom/${name}`, { method: 'DELETE' });
+      setSelected(null);
+      reload();
+      return `Deleted custom rule ${name}. The standard rule applies again, if there is one.`;
+    });
+
+  const updateStandard = () =>
+    action.run('update', async () => {
       const r = await api<{ files: number }>('/rules/update', { method: 'POST' });
-      setMessage(`Downloaded ${r.files} standard rules.`);
-      await reload();
-    } catch (caught) {
-      setMessage((caught as Error).message);
-    } finally {
-      setUpdating(false);
-    }
-  };
+      reload();
+      return `Downloaded ${r.files} standard rules.`;
+    });
 
   const status = data?.status;
 
@@ -61,7 +90,8 @@ export function Rules() {
         <div>
           <h1>Site rules</h1>
           <p className="lede">
-            Rules tell the extractor where the article is on a site. {status ? `${status.files.toLocaleString()} standard rules from ftr-site-config` : 'Standard rules'}
+            Rules tell the extractor where the article is on a site.{' '}
+            {status ? `${status.files.toLocaleString()} standard rules from ftr-site-config` : 'Standard rules'}
             {status?.updatedAt ? (
               <>
                 , updated <RelTime at={status.updatedAt} />
@@ -71,48 +101,37 @@ export function Rules() {
           </p>
           {status?.error && <p className="text-error">Last update failed: {status.error}</p>}
         </div>
-        <button type="button" className="button" onClick={updateStandard} disabled={updating}>
-          {updating ? 'Downloading…' : 'Update standard rules'}
+        <button type="button" className="button" onClick={updateStandard} disabled={action.busy !== null}>
+          {action.busy === 'update' ? 'Downloading…' : 'Update standard rules'}
         </button>
       </header>
 
-      {message && (
-        <p className="notice" role="status">
-          {message}
-        </p>
-      )}
+      <Notice tone={action.message?.tone}>{action.message?.text}</Notice>
 
       <div className="rules">
         <aside className="rules-list">
-          <input className="search" type="search" placeholder="Search by site, like arstechnica" aria-label="Search rules" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input
+            className="search"
+            type="search"
+            placeholder="Search by site, like arstechnica"
+            aria-label="Search rules"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
           <h2 className="list-title">Custom {data?.custom.length ?? 0}</h2>
           {data?.custom.length ? (
-            <ul>
-              {data.custom.map((name) => (
-                <li key={name}>
-                  <button type="button" aria-current={selected?.source === 'custom' && selected.name === name} onClick={() => setSelected({ source: 'custom', name })}>
-                    {name.replace(/\.txt$/, '')}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <RuleButtons names={data.custom} source="custom" selected={selected} onSelect={select} />
           ) : (
             <p className="small muted">No custom rules yet.</p>
           )}
-          <h2 className="list-title">Standard {data?.standard.length === 300 ? '300+' : (data?.standard.length ?? 0)}</h2>
-          <ul>
-            {data?.standard.map((name) => (
-              <li key={name}>
-                <button type="button" aria-current={selected?.source === 'standard' && selected.name === name} onClick={() => setSelected({ source: 'standard', name })}>
-                  {name.replace(/\.txt$/, '')}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <h2 className="list-title">
+            Standard {data?.standard.length === 300 ? '300+' : (data?.standard.length ?? 0)}
+          </h2>
+          <RuleButtons names={data?.standard ?? []} source="standard" selected={selected} onSelect={select} />
         </aside>
 
         <div className="rules-editor">
-          {!selected ? (
+          {!selected || !key ? (
             <Empty title="Pick a rule, or start a new one">
               <div className="new-rule">
                 <label className="field">
@@ -122,10 +141,10 @@ export function Rules() {
                 <button
                   type="button"
                   className="button button-primary"
-                  disabled={!/^[a-z0-9.\-_]+\.txt$/i.test(newName)}
+                  disabled={!VALID_NAME.test(newName)}
                   onClick={() => {
-                    setBody('# Article body\nbody: //article\n');
-                    setSelected({ source: 'custom', name: newName });
+                    select({ source: 'custom', name: newName });
+                    setDraft({ key: `custom/${newName}`, text: NEW_RULE });
                   }}
                 >
                   Start rule
@@ -136,10 +155,18 @@ export function Rules() {
             <>
               <div className="rule-editor-head">
                 <h2>
-                  {selected.name} <span className="muted small">{selected.source === 'custom' ? 'custom' : 'standard, read-only'}</span>
+                  {selected.name}{' '}
+                  <span className="muted small">{selected.source === 'custom' ? 'custom' : 'standard, read-only'}</span>
                 </h2>
               </div>
-              <textarea spellCheck={false} value={body} onChange={(e) => setBody(e.target.value)} readOnly={selected.source === 'standard'} rows={24} aria-label="Rule text" />
+              <textarea
+                spellCheck={false}
+                value={body}
+                onChange={(e) => setDraft({ key, text: e.target.value })}
+                readOnly={selected.source === 'standard'}
+                rows={24}
+                aria-label="Rule text"
+              />
               <div className="actions">
                 {selected.source === 'standard' ? (
                   <button type="button" className="button button-primary" onClick={() => save(selected.name)}>

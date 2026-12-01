@@ -1,14 +1,18 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { api, fullTextUrl, useResource, type FeedSummary } from '../api.ts';
-import { CopyField, Drawer, Empty, RelTime, Ribbon, StatusBadge } from '../components/ui.tsx';
+import { api, fullTextUrl, useResource, type FeedSummary, type LinkMode } from '../api.ts';
+import { CopyField, Drawer, Empty, Notice, RelTime, Ribbon, StatusBadge } from '../components/ui.tsx';
 import { Link, navigate } from '../router.tsx';
 
-function host(url: string): string {
+export function host(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
   } catch {
     return url;
   }
+}
+
+function needsAttention(feed: FeedSummary): boolean {
+  return feed.last_status !== 'ok' || feed.articles.failed > 0;
 }
 
 function Summary({ feeds }: { feeds: FeedSummary[] }) {
@@ -32,13 +36,9 @@ function Summary({ feeds }: { feeds: FeedSummary[] }) {
           {failing.length > 3 && ` and ${failing.length - 3} more`}.{' '}
         </>
       )}
-      {stale.length > 0 && (
-        <>
-          {stale.length === 1 ? 'One feed is' : `${stale.length} feeds are`} served from the last good copy, so FreshRSS still gets
-          articles.
-        </>
-      )}
-      {failing.length === 0 && stale.length === 0 && feeds.length > 0 && 'Every feed loaded on its last fetch.'}
+      {stale.length > 0 &&
+        `${stale.length === 1 ? 'One feed is' : `${stale.length} feeds are`} served from the last good copy, so readers still get articles.`}
+      {failing.length === 0 && stale.length === 0 && 'Every feed loaded on its last fetch.'}
     </p>
   );
 }
@@ -54,7 +54,7 @@ export function Feeds() {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data ?? []).filter((f) => {
-      if (filter === 'problems' && f.last_status === 'ok' && f.articles.failed === 0) return false;
+      if (filter === 'problems' && !needsAttention(f)) return false;
       return !q || (f.title ?? '').toLowerCase().includes(q) || f.url.toLowerCase().includes(q);
     });
   }, [data, filter, query]);
@@ -71,27 +71,35 @@ export function Feeds() {
         </button>
       </header>
 
-      {error && <p className="alert">{error}</p>}
+      <Notice tone="error">{error}</Notice>
 
       {data && data.length > 0 && (
         <div className="toolbar">
-          <div className="segmented" role="group" aria-label="Filter feeds">
+          <fieldset className="segmented">
+            <legend className="sr-only">Filter feeds</legend>
             <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>
               All {data.length}
             </button>
             <button type="button" aria-pressed={filter === 'problems'} onClick={() => setFilter('problems')}>
-              Needs attention {data.filter((f) => f.last_status !== 'ok' || f.articles.failed > 0).length}
+              Needs attention {data.filter(needsAttention).length}
             </button>
-          </div>
-          <input className="search" type="search" placeholder="Search feeds" aria-label="Search feeds" value={query} onChange={(e) => setQuery(e.target.value)} />
+          </fieldset>
+          <input
+            className="search"
+            type="search"
+            placeholder="Search feeds"
+            aria-label="Search feeds"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </div>
       )}
 
       {data && data.length === 0 && (
         <Empty title="No feeds yet">
           <p>
-            Add a feed here, or point FreshRSS at <code>/makefulltextfeed.php?url=…</code>. Each feed FreshRSS asks for shows up in this list
-            on its own.
+            Add a feed here, or point your feed reader at <code>/makefulltextfeed.php?url=…</code>. Every feed a reader
+            asks for shows up in this list on its own.
           </p>
           <button type="button" className="button button-primary" onClick={() => setAdding(true)}>
             Add feed
@@ -126,7 +134,7 @@ export function Feeds() {
         open={adding}
         onClose={() => setAdding(false)}
         onAdded={(feed) => {
-          void reload();
+          reload();
           navigate(`/feeds/${feed.id}`);
         }}
       />
@@ -134,22 +142,32 @@ export function Feeds() {
   );
 }
 
-function AddFeed({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (feed: FeedSummary) => void }) {
+function AddFeed({
+  open,
+  onClose,
+  onAdded,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onAdded: (feed: FeedSummary) => void;
+}) {
   const [url, setUrl] = useState('');
   const [max, setMax] = useState(10);
-  const [links, setLinks] = useState<'preserve' | 'remove' | 'footnotes'>('preserve');
+  const [links, setLinks] = useState<LinkMode>('preserve');
   const [exclude, setExclude] = useState(false);
+  const [summary, setSummary] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const preview = url.trim() ? fullTextUrl({ url: url.trim(), options: { max, links, exclude } }) : '';
+  const options = { max, links, exclude, summary };
+  const address = url.trim() ? fullTextUrl({ url: url.trim(), options }) : '';
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const feed = await api<FeedSummary>('/feeds', { method: 'POST', json: { url: url.trim(), max, links, exclude } });
+      const feed = await api<FeedSummary>('/feeds', { method: 'POST', json: { url: url.trim(), ...options } });
       onClose();
       setUrl('');
       onAdded(feed);
@@ -164,17 +182,23 @@ function AddFeed({ open, onClose, onAdded }: { open: boolean; onClose: () => voi
     <Drawer open={open} onClose={onClose} title="Add feed">
       <form className="form" onSubmit={submit}>
         <label className="field">
-          <span className="field-label">Feed address</span>
-          <input type="url" required placeholder="https://example.com/feed.xml" value={url} onChange={(e) => setUrl(e.target.value)} autoFocus />
+          <span className="field-label">Feed or web page address</span>
+          <input
+            type="url"
+            required
+            placeholder="https://example.com/feed.xml"
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+          />
         </label>
         <div className="field-row">
           <label className="field">
             <span className="field-label">Articles per fetch</span>
-            <input type="number" min={1} max={50} value={max} onChange={(e) => setMax(Number(e.target.value) || 10)} />
+            <input type="number" min={1} max={100} value={max} onChange={(e) => setMax(Number(e.target.value) || 10)} />
           </label>
           <label className="field">
             <span className="field-label">Links in articles</span>
-            <select value={links} onChange={(e) => setLinks(e.target.value as typeof links)}>
+            <select value={links} onChange={(e) => setLinks(e.target.value as LinkMode)}>
               <option value="preserve">Keep links</option>
               <option value="footnotes">Move to footnotes</option>
               <option value="remove">Remove links</option>
@@ -185,8 +209,12 @@ function AddFeed({ open, onClose, onAdded }: { open: boolean; onClose: () => voi
           <input type="checkbox" checked={exclude} onChange={(e) => setExclude(e.target.checked)} />
           Leave out articles when full text cannot be found
         </label>
-        {preview && <CopyField label="Address for FreshRSS" value={preview} />}
-        {error && <p className="alert">{error}</p>}
+        <label className="check">
+          <input type="checkbox" checked={summary} onChange={(e) => setSummary(e.target.checked)} />
+          Keep the short excerpt as the item description
+        </label>
+        {address && <CopyField label="Address for your feed reader" value={address} />}
+        <Notice tone="error">{error}</Notice>
         <div className="form-actions">
           <button type="submit" className="button button-primary" disabled={busy || !url.trim()}>
             {busy ? 'Fetching feed…' : 'Add and fetch'}

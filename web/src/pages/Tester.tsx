@@ -1,7 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { api, type ExtractResult } from '../api.ts';
-import { ArticleFrame, duration, MethodTag } from '../components/ui.tsx';
-import { navigate } from '../router.tsx';
+import { useState, type FormEvent } from 'react';
+import { api, useAsync, type ExtractResult } from '../api.ts';
+import { ArticleFrame, duration, Facts, MethodTag, Notice } from '../components/ui.tsx';
+import { useAction } from '../hooks.ts';
+import { Link, useSearch } from '../router.tsx';
+
+type Request = { url: string; rules?: string; run: number };
 
 function ruleNameFor(url: string): string {
   try {
@@ -11,104 +14,136 @@ function ruleNameFor(url: string): string {
   }
 }
 
+/** Steps can repeat, so key each by its text and how often that text has appeared so far. */
+function withKeys(steps: string[]): { key: string; step: string }[] {
+  const seen = new Map<string, number>();
+  return steps.map((step) => {
+    const count = (seen.get(step) ?? 0) + 1;
+    seen.set(step, count);
+    return { key: `${step}#${count}`, step };
+  });
+}
+
+function isProblem(step: string): boolean {
+  return step.startsWith('Error') || step.includes('did not match');
+}
+
+const STARTER_RULE = (name: string) => `# Rule for ${name}\nbody: //article\nstrip_id_or_class: related\n`;
+
 export function Tester() {
-  const params = new URLSearchParams(location.search);
-  const [url, setUrl] = useState(params.get('url') ?? '');
+  const initial = useSearch().get('url') ?? '';
+  const [url, setUrl] = useState(initial);
   const [rules, setRules] = useState('');
-  const [useRules, setUseRules] = useState(false);
-  const [result, setResult] = useState<ExtractResult | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [request, setRequest] = useState<Request | null>(initial ? { url: initial, run: 0 } : null);
+  const save = useAction();
 
-  const run = async (event?: FormEvent) => {
-    event?.preventDefault();
-    if (!url.trim()) return;
-    setBusy(true);
-    setError(null);
-    setSaved(null);
-    history.replaceState(null, '', `/test?url=${encodeURIComponent(url.trim())}`);
-    try {
-      setResult(await api<ExtractResult>('/extract', { method: 'POST', json: { url: url.trim(), rules: useRules ? rules : undefined } }));
-    } catch (caught) {
-      setError((caught as Error).message);
-    } finally {
-      setBusy(false);
+  const {
+    data: result,
+    error,
+    loading,
+  } = useAsync<ExtractResult>(request && JSON.stringify(request), () =>
+    api<ExtractResult>('/extract', { method: 'POST', json: { url: request!.url, rules: request!.rules } }),
+  );
+
+  const run = (withRules: boolean) => {
+    const target = url.trim();
+    if (!target) return;
+    history.replaceState(null, '', `/test?url=${encodeURIComponent(target)}`);
+    save.clear();
+    setRequest({ url: target, rules: withRules ? rules : undefined, run: (request?.run ?? 0) + 1 });
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    run(editing);
+  };
+
+  const openEditor = async () => {
+    const file = result?.ruleFiles[0];
+    if (file?.includes('/')) {
+      const [source, name] = file.split('/');
+      setRules((await api<{ body: string }>(`/rules/${source}/${name}`)).body);
+    } else {
+      setRules(STARTER_RULE(ruleNameFor(url)));
     }
+    setEditing(true);
   };
 
-  useEffect(() => {
-    if (params.get('url')) void run();
-    // Run once for a URL passed in from another page.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const loadCurrentRule = async () => {
-    const name = result?.ruleFiles[0];
-    if (!name || !name.includes('/')) {
-      setRules(`# Rule for ${ruleNameFor(url)}\nbody: //article\nstrip_id_or_class: related\n`);
-      setUseRules(true);
-      return;
-    }
-    const [source, file] = name.split('/');
-    const rule = await api<{ body: string }>(`/rules/${source}/${file}`);
-    setRules(rule.body);
-    setUseRules(true);
-  };
-
-  const saveRule = async () => {
-    const name = ruleNameFor(result?.finalUrl ?? url);
-    await api(`/rules/custom/${name}`, { method: 'PUT', json: { body: rules } });
-    setSaved(`Saved as custom rule ${name}. New fetches from this site use it.`);
-  };
+  const saveRule = () =>
+    save.run('save', async () => {
+      const name = ruleNameFor(result?.finalUrl ?? url);
+      await api(`/rules/custom/${name}`, { method: 'PUT', json: { body: rules } });
+      return `Saved as custom rule ${name}. New fetches from this site use it.`;
+    });
 
   return (
     <section className="page">
       <header className="page-head">
         <div>
           <h1>Test a page</h1>
-          <p className="lede">See how one article is extracted, step by step. Edit a rule and test it before you save it.</p>
+          <p className="lede">
+            See how one article is extracted, step by step. Edit a rule and test it before you save it.
+          </p>
         </div>
       </header>
 
-      <form className="url-form" onSubmit={run}>
+      <form className="url-form" onSubmit={submit}>
         <label className="sr-only" htmlFor="test-url">
           Article address
         </label>
-        <input id="test-url" type="url" required placeholder="https://example.com/2026/12/an-article" value={url} onChange={(e) => setUrl(e.target.value)} />
-        <button type="submit" className="button button-primary" disabled={busy}>
-          {busy ? 'Extracting…' : 'Extract'}
+        <input
+          id="test-url"
+          type="url"
+          required
+          placeholder="https://example.com/2026/12/an-article"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+        />
+        <button type="submit" className="button button-primary" disabled={loading}>
+          {loading ? 'Extracting…' : 'Extract'}
         </button>
       </form>
 
-      <div className={useRules ? 'tester tester-split' : 'tester'}>
-        {useRules && (
+      <div className={editing ? 'tester tester-split' : 'tester'}>
+        {editing && (
           <div className="rule-editor">
             <div className="rule-editor-head">
               <h2>Rule draft</h2>
-              <button type="button" className="button button-quiet" onClick={() => setUseRules(false)}>
+              <button type="button" className="button button-quiet" onClick={() => setEditing(false)}>
                 Close editor
               </button>
             </div>
-            <textarea spellCheck={false} value={rules} onChange={(e) => setRules(e.target.value)} aria-label="Site rule" rows={18} />
+            <textarea
+              spellCheck={false}
+              value={rules}
+              onChange={(e) => setRules(e.target.value)}
+              aria-label="Site rule"
+              rows={18}
+            />
             <div className="actions">
-              <button type="button" className="button" onClick={() => run()} disabled={busy}>
+              <button type="button" className="button" onClick={() => run(true)} disabled={loading}>
                 Test draft
               </button>
-              <button type="button" className="button button-primary" onClick={saveRule} disabled={!rules.trim()}>
+              <button
+                type="button"
+                className="button button-primary"
+                onClick={saveRule}
+                disabled={!rules.trim() || save.busy !== null}
+              >
                 Save as custom rule
               </button>
             </div>
-            {saved && (
-              <p className="notice" role="status">
-                {saved}{' '}
-                <button type="button" className="linklike" onClick={() => navigate('/rules')}>
-                  Open rules
-                </button>
-              </p>
-            )}
+            <Notice tone={save.message?.tone}>
+              {save.message && (
+                <>
+                  {save.message.text} {save.message.tone === 'info' && <Link href="/rules">Open rules</Link>}
+                </>
+              )}
+            </Notice>
             <p className="small muted">
-              Uses the FiveFilters format: <code>body:</code>, <code>title:</code>, <code>strip:</code> take XPath. See the{' '}
+              Uses the FiveFilters format: <code>body:</code>, <code>title:</code> and <code>strip:</code> take XPath.
+              See the{' '}
               <a href="https://help.fivefilters.org/full-text-rss/site-patterns.html" target="_blank" rel="noreferrer">
                 format reference
               </a>
@@ -118,45 +153,37 @@ export function Tester() {
         )}
 
         <div className="tester-result">
-          {error && <p className="alert">{error}</p>}
+          <Notice tone="error">{error}</Notice>
           {result && (
             <>
               <div className="result-head">
                 <h2>{result.title ?? 'Untitled'}</h2>
-                <dl className="facts">
-                  <div>
-                    <dt>Result</dt>
-                    <dd>
-                      <MethodTag method={result.method} />
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Words</dt>
-                    <dd>{result.wordCount.toLocaleString()}</dd>
-                  </div>
-                  <div>
-                    <dt>Pages</dt>
-                    <dd>{result.pages}</dd>
-                  </div>
-                  <div>
-                    <dt>Time</dt>
-                    <dd>{duration(result.durationMs)}</dd>
-                  </div>
-                </dl>
+                <Facts
+                  items={[
+                    ['Result', <MethodTag key="m" method={result.method} />],
+                    ['Words', result.wordCount.toLocaleString()],
+                    ['Pages', result.pages],
+                    ['Time', duration(result.durationMs)],
+                  ]}
+                />
               </div>
               <ol className="steps">
-                {result.steps.map((step, i) => (
-                  <li key={i} className={step.startsWith('Error') || step.includes('did not match') ? 'text-error' : undefined}>
+                {withKeys(result.steps).map(({ key, step }) => (
+                  <li key={key} className={isProblem(step) ? 'text-error' : undefined}>
                     {step}
                   </li>
                 ))}
               </ol>
-              {!useRules && (
-                <button type="button" className="button" onClick={loadCurrentRule}>
+              {!editing && (
+                <button type="button" className="button" onClick={openEditor}>
                   {result.ruleFiles.length ? 'Edit this site’s rule' : 'Write a rule for this site'}
                 </button>
               )}
-              {result.content ? <ArticleFrame html={result.content} title="Extracted article" /> : <p className="alert">{result.error ?? 'No content found.'}</p>}
+              {result.content ? (
+                <ArticleFrame html={result.content} title="Extracted article" />
+              ) : (
+                <Notice tone="error">{result.error ?? 'No content found.'}</Notice>
+              )}
             </>
           )}
         </div>

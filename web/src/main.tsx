@@ -1,8 +1,8 @@
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import '@fontsource-variable/newsreader';
-import { StrictMode, useEffect, useState, type FormEvent } from 'react';
+import { StrictMode, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, ApiError } from './api.ts';
+import { api, ApiError, useAsync } from './api.ts';
 import { Activity } from './pages/Activity.tsx';
 import { FeedDetail } from './pages/FeedDetail.tsx';
 import { Feeds } from './pages/Feeds.tsx';
@@ -43,7 +43,7 @@ function KeyGate({ onDone }: { onDone: () => void }) {
       <h1>Enter the API key</h1>
       <p className="lede">This server has API_KEY set. Enter the same value to open the dashboard.</p>
       <form className="url-form" onSubmit={submit}>
-        <input type="password" aria-label="API key" value={key} onChange={(e) => setKey(e.target.value)} autoFocus />
+        <input type="password" aria-label="API key" value={key} onChange={(e) => setKey(e.target.value)} />
         <button type="submit" className="button button-primary">
           Open dashboard
         </button>
@@ -54,15 +54,14 @@ function KeyGate({ onDone }: { onDone: () => void }) {
 
 function App() {
   const path = usePath();
-  const [locked, setLocked] = useState(false);
   const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
+  // Probe once per key attempt: a 401 means this server has API_KEY set and the stored key is wrong.
+  const { data: locked } = useAsync(`auth-${attempt}`, () =>
     api('/stats').then(
-      () => setLocked(false),
-      (error) => setLocked(error instanceof ApiError && error.status === 401),
-    );
-  }, [attempt]);
+      () => false,
+      (error: unknown) => error instanceof ApiError && error.status === 401,
+    ),
+  );
 
   return (
     <>

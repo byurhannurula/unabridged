@@ -19,6 +19,10 @@ export function relative(ms: number | null | undefined): string {
   return 'just now';
 }
 
+export function duration(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
 export function RelTime({ at }: { at: number | null | undefined }) {
   const [, tick] = useState(0);
   useEffect(() => {
@@ -31,10 +35,6 @@ export function RelTime({ at }: { at: number | null | undefined }) {
       {relative(at)}
     </time>
   );
-}
-
-export function duration(ms: number): string {
-  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
 }
 
 const STATUS_LABEL: Record<FeedStatus | FetchStatus, string> = {
@@ -68,46 +68,97 @@ export function MethodTag({ method }: { method: Method | 'jsonld' }) {
 
 type Tick = { status: FetchStatus; started_at: number; items_failed: number };
 
-/** The fetch ribbon: one mark per fetch, oldest left. A short mark means some articles fell back. */
-export function Ribbon({ ticks, slots = 24, size = 'small' }: { ticks: Tick[]; slots?: number; size?: 'small' | 'large' }) {
-  const padded: (Tick | null)[] = [...Array(Math.max(0, slots - ticks.length)).fill(null), ...ticks.slice(-slots)];
-  const failing = ticks.filter((t) => t.status === 'error').length;
-  const label = ticks.length
-    ? `Last ${ticks.length} fetches: ${ticks.length - failing} succeeded, ${failing} failed`
+const RIBBON = {
+  small: { width: 5, gap: 2, height: 20, empty: 6 },
+  large: { width: 9, gap: 3, height: 44, empty: 10 },
+};
+
+/** The fetch ribbon: one mark per fetch, oldest left. A two-tone mark means some articles fell back. */
+export function Ribbon({
+  ticks,
+  slots = 24,
+  size = 'small',
+}: {
+  ticks: Tick[];
+  slots?: number;
+  size?: 'small' | 'large';
+}) {
+  const m = RIBBON[size];
+  const shown = ticks.slice(-slots);
+  const offset = slots - shown.length;
+  const failing = shown.filter((t) => t.status === 'error').length;
+  const label = shown.length
+    ? `Last ${shown.length} fetches: ${shown.length - failing} succeeded, ${failing} failed`
     : 'No fetches yet';
+  const width = slots * (m.width + m.gap) - m.gap;
   return (
-    <span className={`ribbon ribbon-${size}`} role="img" aria-label={label}>
-      {padded.map((tick, i) => (
-        <span
-          key={i}
-          className={tick ? `tick tick-${tick.status}${tick.items_failed ? ' tick-partial' : ''}` : 'tick tick-empty'}
-          title={tick ? `${new Date(tick.started_at).toLocaleString()}: ${STATUS_LABEL[tick.status]}${tick.items_failed ? `, ${tick.items_failed} articles fell back` : ''}` : undefined}
+    <svg className={`ribbon ribbon-${size}`} width={width} height={m.height} viewBox={`0 0 ${width} ${m.height}`}>
+      <title>{label}</title>
+      {Array.from({ length: offset }, (_, i) => (
+        <rect
+          key={`empty-${i}`}
+          className="tick-empty"
+          x={i * (m.width + m.gap)}
+          y={m.height - m.empty}
+          width={m.width}
+          height={m.empty}
+          rx={1.5}
         />
       ))}
-    </span>
+      {shown.map((tick, i) => {
+        const x = (offset + i) * (m.width + m.gap);
+        const partial = tick.items_failed > 0 && tick.status !== 'error';
+        return (
+          <g key={tick.started_at}>
+            <rect className={`tick-${tick.status}`} x={x} y={0} width={m.width} height={m.height} rx={1.5} />
+            {partial && <rect className="tick-partial" x={x} y={0} width={m.width} height={m.height * 0.38} rx={1.5} />}
+          </g>
+        );
+      })}
+    </svg>
   );
+}
+
+export function Facts({ items, wide = false }: { items: [string, ReactNode][]; wide?: boolean }) {
+  return (
+    <dl className={wide ? 'facts facts-wide' : 'facts'}>
+      {items.map(([term, value]) => (
+        <div key={term}>
+          <dt>{term}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A polite live region for the result of an action. */
+export function Notice({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' | 'error' }) {
+  if (!children) return null;
+  return <output className={tone === 'error' ? 'alert' : 'notice'}>{children}</output>;
 }
 
 export function CopyField({ value, label }: { value: string; label: string }) {
   const [copied, setCopied] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const id = `copy-${label.toLowerCase().replace(/\W+/g, '-')}`;
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
     } catch {
+      // Clipboard needs a secure context; plain-http LAN hosts fall back to a selected field.
       inputRef.current?.select();
-      document.execCommand('copy');
     }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
   };
   return (
     <div className="copy-field">
-      <label className="field-label" htmlFor={`copy-${label}`}>
+      <label className="field-label" htmlFor={id}>
         {label}
       </label>
       <div className="copy-row">
-        <input id={`copy-${label}`} ref={inputRef} readOnly value={value} onFocus={(e) => e.currentTarget.select()} />
+        <input id={id} ref={inputRef} readOnly value={value} onFocus={(e) => e.currentTarget.select()} />
         <button type="button" className="button" onClick={copy}>
           {copied ? 'Copied' : 'Copy'}
         </button>
@@ -116,7 +167,18 @@ export function CopyField({ value, label }: { value: string; label: string }) {
   );
 }
 
-export function Drawer({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
+/** Side panel on a native modal <dialog>: Esc, focus trap and inert background come from the browser. */
+export function Drawer({
+  open,
+  onClose,
+  title,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -124,16 +186,18 @@ export function Drawer({ open, onClose, title, children }: { open: boolean; onCl
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    // A click on the backdrop lands on the dialog element itself. Keyboard users close with Esc.
+    const onBackdrop = (event: MouseEvent) => {
+      if (event.target === dialog) onClose();
+    };
+    dialog.addEventListener('click', onBackdrop);
+    return () => dialog.removeEventListener('click', onBackdrop);
+  }, [onClose]);
   return (
-    <dialog
-      ref={ref}
-      className="drawer"
-      onClose={onClose}
-      onClick={(e) => {
-        if (e.target === ref.current) onClose();
-      }}
-      aria-label={title}
-    >
+    <dialog ref={ref} className="drawer" onClose={onClose} aria-label={title}>
       <div className="drawer-inner">
         <header className="drawer-head">
           <h2>{title}</h2>
@@ -152,12 +216,19 @@ export function ArticleFrame({ html, title }: { html: string; title: string }) {
   const dark = typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches;
   const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>
     :root{color-scheme:${dark ? 'dark' : 'light'}}
-    body{margin:0;padding:24px 28px 48px;font:18px/1.62 "Newsreader Variable",Georgia,serif;color:${dark ? '#dde3ee' : '#1d2433'};background:${dark ? '#161c28' : '#fff'};max-width:68ch}
+    body{margin:0;padding:24px 28px 48px;font:18px/1.62 Georgia,'Iowan Old Style',serif;color:${dark ? '#dde3ee' : '#1d2433'};background:${dark ? '#161c28' : '#fff'};max-width:68ch}
     img,video,iframe{max-width:100%;height:auto}figure{margin:1.4em 0}figcaption{font-size:.85em;opacity:.75}
     a{color:${dark ? '#9db4f0' : '#2f4ea3'}}pre{overflow:auto;font-size:.85em}blockquote{margin-left:0;padding-left:1em;border-left:3px solid #8893a6}
     h1,h2,h3{line-height:1.25}
   </style></head><body>${html}</body></html>`;
-  return <iframe className="article-frame" title={title} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={doc} />;
+  return (
+    <iframe
+      className="article-frame"
+      title={title}
+      sandbox="allow-popups allow-popups-to-escape-sandbox"
+      srcDoc={doc}
+    />
+  );
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {

@@ -4,12 +4,15 @@ export type FeedStatus = 'ok' | 'stale' | 'error' | 'pending';
 export type FetchStatus = 'ok' | 'stale' | 'error' | 'not_modified';
 export type Method = 'siteconfig' | 'readability' | 'feed' | 'none';
 
+export type LinkMode = 'preserve' | 'remove' | 'footnotes';
+export type FeedOptions = { max: number; links: LinkMode; exclude: boolean; summary: boolean };
+
 export type FeedSummary = {
   id: number;
   url: string;
   title: string | null;
   site_url: string | null;
-  options: { max: number; links: 'preserve' | 'remove' | 'footnotes'; exclude: boolean };
+  options: FeedOptions;
   created_at: number;
   last_request_at: number | null;
   last_fetch_at: number | null;
@@ -77,7 +80,14 @@ export type ExtractResult = {
 export type Stats = {
   feeds: { total: number; ok: number | null; stale: number | null; error: number | null };
   fetches24h: { total: number; ok: number | null; stale: number | null; error: number | null };
-  articles24h: { total: number; ok: number | null; failed: number | null; siteconfig: number | null; readability: number | null; feed: number | null };
+  articles24h: {
+    total: number;
+    ok: number | null;
+    failed: number | null;
+    siteconfig: number | null;
+    readability: number | null;
+    feed: number | null;
+  };
   memory: { rss: number; heapUsed: number };
   uptimeMs: number;
   rules: { files: number; customFiles: number; updatedAt: number | null; error: string | null; updating: boolean };
@@ -107,45 +117,76 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
     headers['content-type'] = 'application/json';
     body = JSON.stringify(init.json);
   }
-  const response = await fetch(`/api${path}`, { ...init, body, headers: { ...headers, ...(init.headers as Record<string, string>) } });
+  const response = await fetch(`/api${path}`, {
+    ...init,
+    body,
+    headers: { ...headers, ...(init.headers as Record<string, string>) },
+  });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError((data as { error?: string }).error ?? `Request failed: HTTP ${response.status}`, response.status);
+  if (!response.ok)
+    throw new ApiError(
+      (data as { error?: string }).error ?? `Request failed: HTTP ${response.status}`,
+      response.status,
+    );
   return data as T;
 }
 
-/** Load a resource and refresh it on an interval while the tab is visible. */
-export function useResource<T>(path: string | null, refreshMs = 0) {
-  const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const pathRef = useRef(path);
-  pathRef.current = path;
+type AsyncState<T> = { key: string; data: T | null; error: string | null };
 
-  const reload = useCallback(async () => {
-    if (!pathRef.current) return;
-    try {
-      const result = await api<T>(pathRef.current);
-      setData(result);
-      setError(null);
-    } catch (caught) {
-      setError((caught as Error).message);
-    }
-  }, []);
+/**
+ * Run `load` whenever `key` changes, and again on `reload()` or every `refreshMs` while the tab is visible.
+ * A null key means "nothing to load". Data from an older key is never returned for a newer one.
+ */
+export function useAsync<T>(key: string | null, load: () => Promise<T>, refreshMs = 0) {
+  const [state, setState] = useState<AsyncState<T> | null>(null);
+  const [version, setVersion] = useState(0);
+  const loadRef = useRef(load);
+  useEffect(() => {
+    loadRef.current = load;
+  });
 
   useEffect(() => {
-    setData(null);
-    void reload();
-    if (!refreshMs) return;
+    if (key === null) return;
+    let cancelled = false;
+    loadRef.current().then(
+      (data) => !cancelled && setState({ key, data, error: null }),
+      (error: unknown) =>
+        !cancelled &&
+        setState((prev) => ({ key, data: prev?.key === key ? prev.data : null, error: (error as Error).message })),
+    );
+    return () => {
+      cancelled = true;
+    };
+    // `version` is a deliberate trigger: bumping it re-runs the load for the same key.
+    // oxlint-disable-next-line react/exhaustive-deps, react/exhaustive-effect-dependencies
+  }, [key, version]);
+
+  useEffect(() => {
+    if (!refreshMs || key === null) return;
     const timer = setInterval(() => {
-      if (document.visibilityState === 'visible') void reload();
+      if (document.visibilityState === 'visible') setVersion((n) => n + 1);
     }, refreshMs);
     return () => clearInterval(timer);
-  }, [path, refreshMs, reload]);
+  }, [key, refreshMs]);
 
-  return { data, error, reload };
+  const reload = useCallback(() => setVersion((n) => n + 1), []);
+  const current = state && state.key === key ? state : null;
+  return {
+    data: current?.data ?? null,
+    error: current?.error ?? null,
+    loading: key !== null && current === null,
+    reload,
+  };
+}
+
+/** GET an API path with useAsync. */
+export function useResource<T>(path: string | null, refreshMs = 0) {
+  return useAsync<T>(path, () => api<T>(path!), refreshMs);
 }
 
 export function fullTextUrl(feed: Pick<FeedSummary, 'url' | 'options'>): string {
   const params = new URLSearchParams({ url: feed.url, max: String(feed.options.max), links: feed.options.links });
   if (feed.options.exclude) params.set('exc', '1');
+  if (feed.options.summary) params.set('summary', '1');
   return `${location.origin}/makefulltextfeed.php?${params}`;
 }
