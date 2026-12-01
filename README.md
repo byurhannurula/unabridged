@@ -1,8 +1,22 @@
-# Unabridged
+<p align="center">
+  <img src="assets/logo.svg" alt="" width="120" height="120">
+</p>
 
-Self-hosted full-text RSS. Unabridged turns summary-only feeds into feeds with the whole article, for any feed reader
-(FreshRSS, Miniflux, NetNewsWire, Feedly and others). It also turns YouTube channels, GitHub repos and plain web pages
-into feeds.
+<h1 align="center">Unabridged</h1>
+
+<p align="center">
+  <strong>Self-hosted full-text RSS for any feed reader.</strong><br>
+  Summary feeds in, whole articles out. YouTube channels, GitHub repos and plain pages too.
+</p>
+
+<p align="center">
+  <a href="https://github.com/byurhannurula/unabridged/actions/workflows/ci.yml"><img src="https://github.com/byurhannurula/unabridged/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/byurhannurula/unabridged/pkgs/container/unabridged"><img src="https://img.shields.io/badge/image-ghcr.io-2F4EA3" alt="Container image on GHCR"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2F4EA3" alt="MIT license"></a>
+</p>
+
+Unabridged turns summary-only feeds into feeds with the whole article, for FreshRSS, Miniflux, NetNewsWire, Feedly and
+other readers.
 
 It replaces the [FiveFilters Full-Text RSS](https://www.fivefilters.org/full-text-rss/) PHP app. It uses the same
 [site rules](https://github.com/fivefilters/ftr-site-config) and accepts the same URLs, so you can move over in one step.
@@ -17,19 +31,36 @@ It replaces the [FiveFilters Full-Text RSS](https://www.fivefilters.org/full-tex
   Bluesky or Mastodon profile, Medium or Hacker News.
 - **Filters per feed.** Keep or drop items by keyword or age, before any page is fetched.
 - **A rule editor.** Test how one page is extracted, step by step, then save a custom rule for that site.
+- **Rule tests.** Run a rule's own `test_url` and `test_contains` checks from the Site rules page.
+- **More than HTML.** Links to images, audio, video and PDFs become a player or a link. A lead image is added when
+  the article has none, and every item carries a `media:thumbnail` for readers that show thumbnails.
 - **Small.** About 45 MB of RAM in Docker, a single SQLite file, no other services.
 
 ## Quick start
 
 ```sh
-git clone https://github.com/OWNER/unabridged.git
-cd unabridged
-PUBLIC_URL=http://192.168.1.10:8080 docker compose up -d --build
+mkdir unabridged && cd unabridged
+curl -fsSLO https://raw.githubusercontent.com/byurhannurula/unabridged/main/compose.yml
+curl -fsSL -o .env https://raw.githubusercontent.com/byurhannurula/unabridged/main/.env.example
+# Edit .env: at least PUBLIC_URL, the address your reader uses to reach this service.
+docker compose up -d
 ```
 
-Open `http://localhost:8080`, select **Add feed**, paste a site or feed URL, then copy the address into your reader.
+Open `http://localhost:8080`, select **Add feed**, paste a site, feed or YouTube channel, then copy the address into
+your reader.
 
-`compose.yml` only listens on `127.0.0.1`. Change the `ports` line if your reader runs on another machine.
+Docker Compose reads `.env` for its own settings (host port, bind address, image version) and passes every variable in
+it to the app, so any setting from the table below can go there. By default the service only listens on `127.0.0.1`;
+set `UNABRIDGED_BIND=0.0.0.0` if your reader runs on another machine.
+
+To run without Compose:
+
+```sh
+docker run -d --name unabridged -p 127.0.0.1:8080:8080 -v unabridged-data:/data \
+  -e PUBLIC_URL=http://localhost:8080 ghcr.io/byurhannurula/unabridged:latest
+```
+
+To build from a checkout: `docker compose -f compose.yml -f compose.dev.yml up -d --build`.
 
 ## Move from FiveFilters Full-Text RSS
 
@@ -42,7 +73,16 @@ Old `makefulltextfeed.php` and `extract.php` URLs keep working, so you can switc
 
 ## Configuration
 
-Set these as environment variables.
+Set these in `.env` (see `.env.example`) or as environment variables.
+
+| Compose only         | Default     | Purpose                      |
+| -------------------- | ----------- | ---------------------------- |
+| `UNABRIDGED_BIND`    | `127.0.0.1` | Host interface to listen on. |
+| `UNABRIDGED_PORT`    | `8080`      | Host port.                   |
+| `UNABRIDGED_VERSION` | `latest`    | Image tag to run.            |
+| `UNABRIDGED_MEMORY`  | `256m`      | Container memory limit.      |
+
+App settings:
 
 | Variable                                  | Default                    | Purpose                                                                                                                    |
 | ----------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -101,8 +141,14 @@ Tools: [oxlint](https://oxc.rs/docs/guide/usage/linter), [oxfmt](https://oxc.rs/
 
 ### Releases
 
-Push a tag `vX.Y.Z` that matches `version` in `package.json`. The release workflow runs the checks, publishes
-`ghcr.io/OWNER/unabridged` for amd64 and arm64, and creates a GitHub release with generated notes.
+Ask Claude Code to release, or follow `.claude/skills/release/SKILL.md`: bump `version` in `package.json`, commit, and
+push a tag `vX.Y.Z` that matches it. The release workflow then:
+
+1. Checks that the tag matches `package.json`, and runs all checks and the build.
+2. Publishes `ghcr.io/byurhannurula/unabridged` for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `X.Y` and `latest`
+   (a tag with a suffix, like `v1.3.0-rc.1`, gets no `latest`).
+3. Signs the image with cosign (keyless) and attaches provenance and an SBOM.
+4. Creates a GitHub release with generated notes and the pull command.
 
 ## Credits
 

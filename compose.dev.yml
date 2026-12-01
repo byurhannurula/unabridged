@@ -1,0 +1,5 @@
+# Build the image from this checkout instead of pulling it.
+services:
+  unabridged:
+    image: unabridged:local
+    build: .

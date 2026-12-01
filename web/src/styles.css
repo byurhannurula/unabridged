@@ -142,26 +142,16 @@ code {
   align-items: center;
   gap: 10px;
   font-family: var(--serif);
-  font-size: 1.35rem;
+  font-size: 1.45rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--ink);
   text-decoration: none;
 }
 
-.wordmark-mark {
-  display: grid;
-  gap: 3px;
-  width: 18px;
-}
-
-.wordmark-mark span {
-  height: 3px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-
-.wordmark-mark span:last-child {
-  width: 60%;
+.logo {
+  display: block;
+  flex: none;
 }
 
 .masthead nav {

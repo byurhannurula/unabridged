@@ -1,6 +1,6 @@
 import { useDeferredValue, useState } from 'react';
-import { api, useResource, type Stats } from '../api.ts';
-import { Empty, RelTime } from '../components/ui.tsx';
+import { api, useResource, type Method, type Stats } from '../api.ts';
+import { Empty, MethodTag, RelTime } from '../components/ui.tsx';
 import { useAction } from '../hooks.ts';
 
 type RuleList = { custom: string[]; standard: string[]; status: Stats['rules'] };
@@ -213,7 +213,7 @@ export function Rules() {
                         {t.url}
                       </a>
                       <div className="small muted">
-                        {t.words.toLocaleString()} words, {t.method}
+                        {t.words.toLocaleString()} words, <MethodTag method={t.method as Method} />
                         {t.error && <span className="text-error"> {t.error}</span>}
                         {t.missing.length > 0 && (
                           <span className="text-error"> Missing: “{t.missing.join('”, “')}”</span>

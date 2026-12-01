@@ -8,6 +8,7 @@ import { FeedDetail } from './pages/FeedDetail.tsx';
 import { Feeds } from './pages/Feeds.tsx';
 import { Rules } from './pages/Rules.tsx';
 import { Tester } from './pages/Tester.tsx';
+import { Logo } from './components/Logo.tsx';
 import { Link, usePath } from './router.tsx';
 import { Toaster } from './toast.tsx';
 import './styles.css';
@@ -71,12 +72,7 @@ function App() {
       </a>
       <header className="masthead">
         <Link href="/" className="wordmark" aria-label="Unabridged home">
-          <span className="wordmark-mark" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-            <span />
-          </span>
+          <Logo />
           Unabridged
         </Link>
         <nav aria-label="Main">

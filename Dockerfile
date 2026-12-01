@@ -14,7 +14,8 @@ RUN pnpm run build
 FROM node:24-alpine
 LABEL org.opencontainers.image.title="Unabridged" \
       org.opencontainers.image.description="Self-hosted full-text RSS for any feed reader" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="https://github.com/byurhannurula/unabridged"
 ENV NODE_ENV=production \
     PORT=8080 \
     DATA_DIR=/data \

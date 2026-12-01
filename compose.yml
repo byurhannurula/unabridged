@@ -1,19 +1,20 @@
+# Runs the published image. Settings come from a .env file next to this one (copy .env.example).
+# To build from source instead: docker compose -f compose.yml -f compose.dev.yml up -d --build
+name: unabridged
+
 services:
   unabridged:
-    build: .
-    image: unabridged:latest
+    image: ${UNABRIDGED_IMAGE:-ghcr.io/byurhannurula/unabridged}:${UNABRIDGED_VERSION:-latest}
     restart: unless-stopped
+    # Every variable in .env reaches the app, so new settings need no change here.
+    env_file:
+      - path: .env
+        required: false
     ports:
-      - '127.0.0.1:8080:8080'
+      - '${UNABRIDGED_BIND:-127.0.0.1}:${UNABRIDGED_PORT:-8080}:8080'
     volumes:
       - unabridged-data:/data
-    environment:
-      # Address your feed reader uses to reach this service. Every feed link in the UI is built from it,
-      # so a domain or port change only needs this one line. Leave empty to use the browser's address.
-      PUBLIC_URL: ${PUBLIC_URL:-}
-      # Set API_KEY to require ?key=... on feed URLs and a key for the dashboard.
-      API_KEY: ${API_KEY:-}
-    mem_limit: 256m
+    mem_limit: ${UNABRIDGED_MEMORY:-256m}
 
 volumes:
   unabridged-data:
