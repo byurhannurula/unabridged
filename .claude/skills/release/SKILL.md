@@ -36,40 +36,19 @@ Use semver and recommend one:
 If the user named a version, use it. For a pre-release, use a suffix such as `1.3.0-rc.1`; the workflow marks it as
 a pre-release.
 
-## 3. Run every gate locally
+## 3. Release with the script
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm run check
-pnpm build
-docker build -t unabridged:release-check .
+scripts/release.sh <patch|minor|major|X.Y.Z> --dry-run   # every step except the push, then undone
+scripts/release.sh <patch|minor|major|X.Y.Z>             # asks before it pushes
 ```
 
-If a step fails, stop and report the output. Do not tag a failing tree.
+The script checks the tree, runs `pnpm run check`, the build and a local image build, bumps `package.json`, commits
+`Release vX.Y.Z`, tags it, and pushes `main` and the tag together after a yes. Run the dry run first and show the
+user its version and commit list. Run the real release only after the user says yes, and pass `--yes` only then.
+Never pass git identity or signing flags; the script uses plain `git commit` and `git tag`.
 
-## 4. Bump, commit and tag
-
-```sh
-pnpm version <major|minor|patch|X.Y.Z> --no-git-tag-version
-git add package.json
-git commit -m "Release vX.Y.Z"
-git tag -a vX.Y.Z -m "vX.Y.Z"
-```
-
-Run plain `git commit` and `git tag`. Never pass `-c user.name`, `-c user.email`, `--author` or signing flags; the
-machine's git config signs the commit.
-
-## 5. Confirm, then push
-
-Show the user the new version, the commits since the last tag, and this command:
-
-```sh
-git push origin main --follow-tags
-```
-
-Push only after the user says yes. A pushed tag publishes an image and a release, and cannot be quietly undone.
-
-## 6. Follow the workflow
+## 4. Follow the workflow
 
 ```sh
 gh run list --workflow release.yml --limit 1

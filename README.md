@@ -164,8 +164,14 @@ Tools: [oxlint](https://oxc.rs/docs/guide/usage/linter), [oxfmt](https://oxc.rs/
 
 ### Releases
 
-Ask Claude Code to release, or follow `.claude/skills/release/SKILL.md`: bump `version` in `package.json`, commit, and
-push a tag `vX.Y.Z` that matches it. The release workflow then:
+```sh
+scripts/release.sh patch      # or minor, major, or an exact version like 1.3.0-rc.1
+scripts/release.sh minor --dry-run   # run every step except the push, then undo
+```
+
+The script checks that `main` is clean and up to date, runs all checks, the build and a local image build, bumps
+`package.json`, commits, tags `vX.Y.Z`, and asks before it pushes. `--yes` skips the question. The pushed tag starts
+the release workflow, which:
 
 1. Checks that the tag matches `package.json`, and runs all checks and the build.
 2. Publishes `ghcr.io/byurhannurula/unabridged` for linux/amd64 and linux/arm64, tagged `X.Y.Z`, `X.Y` and `latest`
