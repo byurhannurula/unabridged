@@ -70,8 +70,13 @@ feeds.get('/', (c) => {
 });
 
 feeds.post('/', async (c) => {
-  const body = (await c.req.json()) as OptionsBody & { url: string; name?: string };
-  const feed = createFeed(normalizeUrl(body.url), optionsFrom(body), body.name?.trim() || null);
+  const body = (await c.req.json()) as OptionsBody & { url: string; name?: string; title?: string | null };
+  const feed = createFeed(
+    normalizeUrl(body.url),
+    optionsFrom(body),
+    body.name?.trim() || null,
+    body.title?.trim() || null,
+  );
   // Fetch once so the title, slug and first articles are ready; a failure still leaves the feed listed.
   await serveFeed(feed, feed.url, 'manual').catch(() => null);
   return c.json(summarize(getFeed(feed.id)!, baseUrl(c.req.url)), 201);

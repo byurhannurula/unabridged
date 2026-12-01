@@ -6,15 +6,27 @@ export type Trigger = 'request' | 'manual';
 
 export class FeedConflictError extends Error {}
 
+// An alias still serves its feed, so it counts as taken for every other feed.
 const slugTaken = (excludeId: number) => (slug: string) =>
-  db.prepare('SELECT 1 FROM feeds WHERE slug = ? AND id != ?').get(slug, excludeId) !== undefined;
+  db.prepare('SELECT 1 FROM feeds WHERE slug = ? AND id != ?').get(slug, excludeId) !== undefined ||
+  db.prepare('SELECT 1 FROM feed_slug_aliases WHERE slug = ? AND feed_id != ?').get(slug, excludeId) !== undefined;
+
+/** Move a feed to a new address and keep the old one as an alias. */
+function renameSlug(feed: FeedRow, slug: string): void {
+  db.prepare('INSERT OR REPLACE INTO feed_slug_aliases(slug, feed_id) VALUES(?, ?)').run(feed.slug, feed.id);
+  db.prepare('DELETE FROM feed_slug_aliases WHERE slug = ? AND feed_id = ?').run(slug, feed.id);
+  db.prepare('UPDATE feeds SET slug = ?, slug_locked = 1 WHERE id = ?').run(slug, feed.id);
+}
 
 export function getFeed(id: number): FeedRow | undefined {
   return db.prepare('SELECT * FROM feeds WHERE id = ?').get(id) as FeedRow | undefined;
 }
 
 export function getFeedBySlug(slug: string): FeedRow | undefined {
-  return db.prepare('SELECT * FROM feeds WHERE slug = ?').get(slug) as FeedRow | undefined;
+  return (db.prepare('SELECT * FROM feeds WHERE slug = ?').get(slug) ??
+    db
+      .prepare('SELECT feeds.* FROM feeds JOIN feed_slug_aliases a ON a.feed_id = feeds.id WHERE a.slug = ?')
+      .get(slug)) as FeedRow | undefined;
 }
 
 export function getFeedByUrl(url: string): FeedRow | undefined {
@@ -25,12 +37,21 @@ export function listFeeds(): FeedRow[] {
   return db.prepare('SELECT * FROM feeds ORDER BY COALESCE(name, title, url) COLLATE NOCASE').all() as FeedRow[];
 }
 
-export function createFeed(url: string, options: FeedOptions, name: string | null = null): FeedRow {
+/**
+ * @param title The feed's own title when already known (from Add feed), so the address is final at once.
+ */
+export function createFeed(
+  url: string,
+  options: FeedOptions,
+  name: string | null = null,
+  title: string | null = null,
+): FeedRow {
   if (getFeedByUrl(url)) throw new FeedConflictError(`A feed for ${url} already exists`);
-  const slug = uniqueSlug(name ? slugify(name) : slugFromUrl(url), slugTaken(0));
+  const label = name ?? title;
+  const slug = uniqueSlug(label ? slugify(label) : slugFromUrl(url), slugTaken(0));
   const result = db
     .prepare('INSERT INTO feeds(url, slug, slug_locked, name, options, created_at) VALUES(?, ?, ?, ?, ?, ?)')
-    .run(url, slug, name ? 1 : 0, name, JSON.stringify(options), Date.now());
+    .run(url, slug, label ? 1 : 0, name, JSON.stringify(options), Date.now());
   return getFeed(Number(result.lastInsertRowid))!;
 }
 
@@ -58,7 +79,7 @@ export function updateFeed(id: number, patch: FeedPatch): FeedRow {
     if (!SLUG_PATTERN.test(patch.slug))
       throw new FeedConflictError('Use lower-case letters, digits and dashes for the address');
     if (slugTaken(id)(patch.slug)) throw new FeedConflictError(`The address /f/${patch.slug} is already in use`);
-    db.prepare('UPDATE feeds SET slug = ?, slug_locked = 1 WHERE id = ?').run(patch.slug, id);
+    renameSlug(feed, patch.slug);
   }
   if (patch.name !== undefined)
     db.prepare('UPDATE feeds SET name = ? WHERE id = ?').run(patch.name?.trim() || null, id);
@@ -74,9 +95,11 @@ export function markFeedSuccess(id: number, update: { title: string; siteUrl: st
   const now = Date.now();
   const feed = getFeed(id);
   // On the first successful fetch, swap the provisional host-based slug for one from the title, then keep it fixed.
+  // The provisional address stays an alias, so a reader that already saved it keeps working.
   if (feed && !feed.slug_locked && !feed.title) {
     const slug = uniqueSlug(slugify(update.title), slugTaken(id));
-    db.prepare('UPDATE feeds SET slug = ?, slug_locked = 1 WHERE id = ?').run(slug, id);
+    if (slug === feed.slug) db.prepare('UPDATE feeds SET slug_locked = 1 WHERE id = ?').run(id);
+    else renameSlug(feed, slug);
   }
   db.prepare(
     `UPDATE feeds SET title = ?, site_url = ?, snapshot = ?, last_fetch_at = ?, last_success_at = ?,

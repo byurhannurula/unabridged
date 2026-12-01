@@ -173,6 +173,15 @@ const MIGRATIONS: ((database: DatabaseSync) => void)[] = [
       ALTER TABLE articles ADD COLUMN language TEXT;
     `);
   },
+  (database) => {
+    // Earlier addresses of a feed, so a reader that saved one keeps working after a rename.
+    database.exec(`
+      CREATE TABLE feed_slug_aliases (
+        slug TEXT PRIMARY KEY,
+        feed_id INTEGER NOT NULL REFERENCES feeds(id) ON DELETE CASCADE
+      );
+    `);
+  },
 ];
 
 function migrate(database: DatabaseSync): void {

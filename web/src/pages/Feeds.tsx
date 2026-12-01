@@ -258,7 +258,10 @@ function AddFeed({
   const add = () =>
     action.run('add', async () => {
       if (!chosen) return;
-      const feed = await api<FeedSummary>('/feeds', { method: 'POST', json: { url: chosen, name, ...options } });
+      const feed = await api<FeedSummary>('/feeds', {
+        method: 'POST',
+        json: { url: chosen, name, title: candidates?.find((c) => c.url === chosen)?.title ?? null, ...options },
+      });
       onClose();
       reset();
       onAdded(feed);
