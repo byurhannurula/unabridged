@@ -15,7 +15,9 @@ export type ItemAdapter = {
   footer?: (item: FeedItem) => string | null;
 };
 
-const DEFAULT: ItemAdapter = { extract: true, content: () => null };
+// Link aggregators (Lobsters, Hacker News) point at the article and name the thread in <comments>.
+const commentsLink = (item: FeedItem) => (item.comments ? `<p><a href="${item.comments}">Comments</a></p>` : null);
+const DEFAULT: ItemAdapter = { extract: true, content: () => null, footer: commentsLink };
 const YOUTUBE: ItemAdapter = { extract: false, content: videoContent };
 const REDDIT: ItemAdapter = { extract: true, content: redditContent, prepare: prepareRedditItem, footer: redditFooter };
 // A post is the whole item; its status page has nothing more to extract.

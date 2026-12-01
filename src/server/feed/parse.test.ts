@@ -81,3 +81,14 @@ test('summary mode keeps a short excerpt in the description', () => {
   assert.match(xml, /<description><!\[CDATA\[Short teaser &amp; more\]\]><\/description>/);
   assert.match(xml, /<content:encoded><!\[CDATA\[<p>The whole article.<\/p>\]\]><\/content:encoded>/);
 });
+
+test('an RSS comments link is kept when it differs from the item link', () => {
+  const feed = parseFeed(
+    `<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><link>https://example.com</link>
+     <item><title>Shared</title><link>https://blog.example.org/post</link><comments>https://example.com/s/abc</comments></item>
+     <item><title>Text post</title><link>https://example.com/s/def</link><comments>https://example.com/s/def</comments></item></channel></rss>`,
+    'https://example.com/rss',
+  );
+  assert.equal(feed.items[0].comments, 'https://example.com/s/abc');
+  assert.equal(feed.items[1].comments, undefined);
+});

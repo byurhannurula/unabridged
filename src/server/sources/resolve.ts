@@ -16,6 +16,7 @@ export type SourceKind =
   | 'bluesky'
   | 'medium'
   | 'hackernews'
+  | 'lobsters'
   | RedditKind
   | 'x-user'
   | 'x-search'
@@ -75,6 +76,17 @@ function shortcuts(url: URL): Draft[] {
   }
   if (isRedditHost(url.hostname)) return redditDrafts(url);
   if (isXHost(url.hostname)) return xDrafts(url);
+  if (host === 'lobste.rs') {
+    if (parts[0] === 't' && parts[1]) {
+      return [
+        { url: `https://lobste.rs/t/${parts[1]}.rss`, kind: 'lobsters', label: `Lobsters stories tagged ${parts[1]}` },
+      ];
+    }
+    return [
+      { url: 'https://lobste.rs/rss', kind: 'lobsters', label: 'Lobsters front page' },
+      { url: 'https://lobste.rs/newest.rss', kind: 'lobsters', label: 'Lobsters, every new story' },
+    ];
+  }
   if (host === 'news.ycombinator.com') {
     return [{ url: 'https://news.ycombinator.com/rss', kind: 'hackernews', label: 'Hacker News front page' }];
   }
@@ -184,7 +196,7 @@ export async function resolveSource(input: string): Promise<Candidate[]> {
   const asPage: Candidate = {
     url: page.url,
     kind: 'page',
-    label: 'This page as a one-article feed',
+    label: 'This page as one article (for a single article, not a list page)',
     title: null,
     items: 1,
     error: null,

@@ -205,9 +205,11 @@ function rssItem(item: Record<string, Node>, base: string): FeedItem {
   const guid = text(guidNode);
   const permalink = attr(guidNode, 'isPermaLink') !== 'false' && guid?.startsWith('http') ? guid : null;
   const url = resolve(link ?? permalink ?? (item['@_rdf:about'] as string) ?? null, base) ?? '';
+  const comments = resolve(text(item.comments), base);
   return {
     guid: guid ?? url,
     url,
+    ...(comments && comments !== url ? { comments } : {}),
     title: text(item.title) ?? '',
     published: text(item.pubDate) ?? text(item['dc:date']) ?? null,
     author: text(item['dc:creator']) ?? text(item.author) ?? null,
