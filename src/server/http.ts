@@ -12,6 +12,18 @@ export type FetchResult = {
   waitedMs: number;
 };
 
+/**
+ * Name the blocker when we can tell: a Cloudflare browser check needs JavaScript, so no rule or
+ * header gets past it, and the person should know that before they try.
+ */
+export function statusMessage(response: Pick<Response, 'status' | 'statusText' | 'headers'>): string {
+  const base = `HTTP ${response.status} ${response.statusText}`.trim();
+  if (response.headers.get('cf-mitigated') === 'challenge') {
+    return `${base}: blocked by Cloudflare's browser check. The site needs a real browser, so the feed's own text is used.`;
+  }
+  return base;
+}
+
 export class HttpError extends Error {
   status: number | null;
   headers: Headers | undefined;
@@ -132,7 +144,7 @@ async function attempt(url: string, options: FetchOptions): Promise<FetchResult>
   }
   if (!response.ok) {
     await response.body?.cancel();
-    throw new HttpError(`HTTP ${response.status} ${response.statusText}`.trim(), response.status, response.headers);
+    throw new HttpError(statusMessage(response), response.status, response.headers);
   }
   if (options.textOnly && !isTextual(contentType)) {
     await response.body?.cancel();
