@@ -254,7 +254,7 @@ export function ArticleFrame({ html, title }: { html: string; title: string }) {
     :root{color-scheme:${dark ? 'dark' : 'light'}}
     body{margin:0;padding:24px 28px 48px;font:18px/1.62 Georgia,'Iowan Old Style',serif;color:${dark ? '#dde3ee' : '#1d2433'};background:${dark ? '#161c28' : '#fff'};max-width:68ch}
     img,video,iframe{max-width:100%;height:auto}figure{margin:1.4em 0}figcaption{font-size:.85em;opacity:.75}
-    a{color:${dark ? '#9db4f0' : '#2f4ea3'}}pre{overflow:auto;font-size:.85em}blockquote{margin-left:0;padding-left:1em;border-left:3px solid #8893a6}
+    a{color:${dark ? '#fb8c4c' : '#c2410c'}}pre{overflow:auto;font-size:.85em}blockquote{margin-left:0;padding-left:1em;border-left:3px solid #8893a6}
     h1,h2,h3{line-height:1.25}
   </style></head><body>${html}</body></html>`;
   return (

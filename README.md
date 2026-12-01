@@ -11,8 +11,8 @@
 
 <p align="center">
   <a href="https://github.com/byurhannurula/unabridged/actions/workflows/ci.yml"><img src="https://github.com/byurhannurula/unabridged/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/byurhannurula/unabridged/pkgs/container/unabridged"><img src="https://img.shields.io/badge/image-ghcr.io-2F4EA3" alt="Container image on GHCR"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2F4EA3" alt="MIT license"></a>
+  <a href="https://github.com/byurhannurula/unabridged/pkgs/container/unabridged"><img src="https://img.shields.io/badge/image-ghcr.io-C2410C" alt="Container image on GHCR"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-C2410C" alt="MIT license"></a>
 </p>
 
 Unabridged turns summary-only feeds into feeds with the whole article, for FreshRSS, Miniflux, NetNewsWire, Feedly and

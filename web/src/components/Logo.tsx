@@ -1,15 +1,19 @@
-/** The mark from assets/logo.svg: lines of text, with the cut-off end of the last line restored. */
+const ORANGE = '#F26522';
+
+/** The mark from assets/logo.svg: a feed signal inside a whole page. */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="14" fill="#2F4EA3" />
-      <g fill="#fff">
-        <rect x="14" y="15" width="36" height="5" rx="2.5" />
-        <rect x="14" y="25" width="36" height="5" rx="2.5" />
-        <rect x="14" y="35" width="36" height="5" rx="2.5" />
-        <rect x="14" y="45" width="15" height="5" rx="2.5" />
-      </g>
-      <rect x="31" y="45" width="19" height="5" rx="2.5" fill="#9DB4F0" />
+      <rect width="64" height="64" rx="14" fill={ORANGE} />
+      <rect x="15" y="11" width="34" height="42" rx="5" fill="#fff" />
+      <circle cx="23" cy="45" r="3" fill={ORANGE} />
+      <path
+        d="M21 34a11 11 0 0 1 11 11M21 24a21 21 0 0 1 21 21"
+        fill="none"
+        stroke={ORANGE}
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
     </svg>
   );
 }

@@ -1,12 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="t">
   <title id="t">Unabridged</title>
-  <rect width="64" height="64" rx="14" fill="#2F4EA3"/>
-  <g fill="#FFFFFF">
-    <rect x="14" y="15" width="36" height="5" rx="2.5"/>
-    <rect x="14" y="25" width="36" height="5" rx="2.5"/>
-    <rect x="14" y="35" width="36" height="5" rx="2.5"/>
-    <rect x="14" y="45" width="15" height="5" rx="2.5"/>
-  </g>
-  <!-- The rest of the last line: the part a summary feed cuts off, put back. -->
-  <rect x="31" y="45" width="19" height="5" rx="2.5" fill="#9DB4F0"/>
+  <rect width="64" height="64" rx="14" fill="#F26522"/>
+  <rect x="15" y="11" width="34" height="42" rx="5" fill="#FFFFFF"/>
+  <circle cx="23" cy="45" r="3" fill="#F26522"/>
+  <path d="M21 34a11 11 0 0 1 11 11M21 24a21 21 0 0 1 21 21" fill="none" stroke="#F26522" stroke-width="4" stroke-linecap="round"/>
 </svg>
