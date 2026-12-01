@@ -1,0 +1,189 @@
+import { config } from './config.ts';
+
+export type FetchResult = {
+  url: string;
+  status: number;
+  headers: Headers;
+  body: string;
+  contentType: string;
+  notModified: boolean;
+};
+
+export class HttpError extends Error {
+  status: number | null;
+  headers: Headers | undefined;
+  constructor(message: string, status: number | null = null, headers?: Headers) {
+    super(message);
+    this.status = status;
+    this.headers = headers;
+  }
+}
+
+type Waiter = () => void;
+
+class Limiter {
+  private active = 0;
+  private queue: Waiter[] = [];
+  private max: number;
+  constructor(max: number) {
+    this.max = max;
+  }
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    if (this.active >= this.max) await new Promise<void>((resolve) => this.queue.push(resolve));
+    this.active++;
+    try {
+      return await task();
+    } finally {
+      this.active--;
+      this.queue.shift()?.();
+    }
+  }
+}
+
+const globalLimiter = new Limiter(config.concurrency);
+const hostLimiters = new Map<string, Limiter>();
+
+function hostLimiter(host: string): Limiter {
+  let limiter = hostLimiters.get(host);
+  if (!limiter) {
+    limiter = new Limiter(config.perHostConcurrency);
+    hostLimiters.set(host, limiter);
+  }
+  return limiter;
+}
+
+const CHARSET_META = /<meta[^>]+charset\s*=\s*["']?\s*([\w-]+)/i;
+
+function decode(bytes: Uint8Array, contentType: string): string {
+  let charset = /charset\s*=\s*["']?([\w-]+)/i.exec(contentType)?.[1];
+  if (!charset) {
+    const head = new TextDecoder('latin1').decode(bytes.subarray(0, 4096));
+    charset = CHARSET_META.exec(head)?.[1] ?? /<\?xml[^>]+encoding=["']([\w-]+)/i.exec(head)?.[1];
+  }
+  try {
+    return new TextDecoder(charset ?? 'utf-8').decode(bytes);
+  } catch {
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+}
+
+async function readLimited(response: Response): Promise<Uint8Array> {
+  const declared = Number(response.headers.get('content-length') ?? 0);
+  if (declared > config.maxResponseBytes) throw new HttpError(`Response too large (${declared} bytes)`, response.status);
+  if (!response.body) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    if (size > config.maxResponseBytes) throw new HttpError(`Response too large (over ${config.maxResponseBytes} bytes)`, response.status);
+    chunks.push(chunk);
+  }
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+export type FetchOptions = {
+  headers?: Record<string, string>;
+  accept?: string;
+  etag?: string | null;
+  lastModified?: string | null;
+  retries?: number;
+};
+
+async function attempt(url: string, options: FetchOptions): Promise<FetchResult> {
+  const headers: Record<string, string> = {
+    'user-agent': config.userAgent,
+    accept: options.accept ?? 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    'accept-language': 'en-US,en;q=0.9',
+    ...lowerKeys(options.headers ?? {}),
+  };
+  if (options.etag) headers['if-none-match'] = options.etag;
+  if (options.lastModified) headers['if-modified-since'] = options.lastModified;
+
+  let response: Response;
+  try {
+    response = await fetch(url, { headers, redirect: 'follow', signal: AbortSignal.timeout(config.fetchTimeoutMs) });
+  } catch (error) {
+    throw new HttpError(describeNetworkError(error));
+  }
+  const contentType = response.headers.get('content-type') ?? '';
+  if (response.status === 304) {
+    return { url: response.url || url, status: 304, headers: response.headers, body: '', contentType, notModified: true };
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new HttpError(`HTTP ${response.status} ${response.statusText}`.trim(), response.status, response.headers);
+  }
+  const bytes = await readLimited(response);
+  return { url: response.url || url, status: response.status, headers: response.headers, body: decode(bytes, contentType), contentType, notModified: false };
+}
+
+function lowerKeys(record: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(record).map(([key, value]) => [key.toLowerCase(), value]));
+}
+
+function describeNetworkError(error: unknown): string {
+  if (error instanceof Error) {
+    if (error.name === 'TimeoutError') return `Timed out after ${config.fetchTimeoutMs} ms`;
+    const cause = (error as Error & { cause?: { code?: string; message?: string } }).cause;
+    if (cause?.code) return `${cause.code}: ${cause.message ?? error.message}`;
+    return error.message;
+  }
+  return String(error);
+}
+
+function isRetryable(error: unknown): boolean {
+  if (!(error instanceof HttpError)) return false;
+  return error.status === null || error.status >= 500;
+}
+
+const lastStart = new Map<string, number>();
+const cooldownUntil = new Map<string, number>();
+
+function retryAfterMs(headers: Headers | undefined): number {
+  const raw = headers?.get('retry-after');
+  if (!raw) return 60_000;
+  const seconds = Number(raw);
+  if (Number.isFinite(seconds)) return Math.min(Math.max(seconds * 1000, 5_000), 3_600_000);
+  const date = Date.parse(raw);
+  return Number.isNaN(date) ? 60_000 : Math.min(Math.max(date - Date.now(), 5_000), 3_600_000);
+}
+
+/** Space out requests to one host, and back off entirely after it answers 429. */
+async function politeness(host: string): Promise<void> {
+  const blocked = cooldownUntil.get(host) ?? 0;
+  if (blocked > Date.now()) {
+    throw new HttpError(`Rate limited by ${host}; paused for ${Math.ceil((blocked - Date.now()) / 1000)} s`, 429);
+  }
+  const wait = (lastStart.get(host) ?? 0) + config.perHostDelayMs - Date.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  lastStart.set(host, Date.now());
+}
+
+export async function httpGet(url: string, options: FetchOptions = {}): Promise<FetchResult> {
+  const host = new URL(url).host;
+  const retries = options.retries ?? 1;
+  // Queue per host first, so requests waiting on a slow or rate-limited host do not hold global slots.
+  return hostLimiter(host).run(async () => {
+    let lastError: unknown;
+    for (let i = 0; i <= retries; i++) {
+      try {
+        await politeness(host);
+        return await globalLimiter.run(() => attempt(url, options));
+      } catch (error) {
+        lastError = error;
+        if (error instanceof HttpError && error.status === 429 && error.headers) {
+          cooldownUntil.set(host, Date.now() + retryAfterMs(error.headers));
+        }
+        if (!isRetryable(error) || i === retries) break;
+        await new Promise((resolve) => setTimeout(resolve, 800 * (i + 1)));
+      }
+    }
+    throw lastError;
+  });
+}

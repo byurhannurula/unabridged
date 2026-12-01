@@ -1,0 +1,45 @@
+import path from 'node:path';
+
+function int(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const value = Number.parseInt(raw, 10);
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function bool(name: string, fallback: boolean): boolean {
+  const raw = process.env[name]?.toLowerCase();
+  if (raw === undefined || raw === '') return fallback;
+  return raw === '1' || raw === 'true' || raw === 'yes';
+}
+
+const dataDir = path.resolve(process.env.DATA_DIR ?? './data');
+
+export const config = {
+  port: int('PORT', 8080),
+  host: process.env.HOST ?? '0.0.0.0',
+  dataDir,
+  dbPath: path.join(dataDir, 'unabridged.db'),
+  siteConfigDir: path.resolve(process.env.SITE_CONFIG_DIR ?? path.join(dataDir, 'site-config')),
+  customConfigDir: path.resolve(process.env.CUSTOM_CONFIG_DIR ?? path.join(dataDir, 'custom-config')),
+  siteConfigRepo: process.env.SITE_CONFIG_TARBALL ?? 'https://codeload.github.com/fivefilters/ftr-site-config/tar.gz/refs/heads/master',
+  siteConfigUpdateHours: int('SITE_CONFIG_UPDATE_HOURS', 24),
+  apiKey: process.env.API_KEY ?? '',
+  userAgent: process.env.USER_AGENT ?? 'Unabridged/0.1 (self-hosted full-text feed reader)',
+  fetchTimeoutMs: int('FETCH_TIMEOUT_MS', 15000),
+  maxResponseBytes: int('MAX_RESPONSE_BYTES', 8 * 1024 * 1024),
+  concurrency: int('CONCURRENCY', 4),
+  perHostConcurrency: int('PER_HOST_CONCURRENCY', 1),
+  perHostDelayMs: int('PER_HOST_DELAY_MS', 1000),
+  // FreshRSS gives up on slow feeds, so answer within this budget and finish the rest in the background.
+  responseBudgetMs: int('RESPONSE_BUDGET_MS', 12000),
+  defaultMaxItems: int('DEFAULT_MAX_ITEMS', 10),
+  maxItemsLimit: int('MAX_ITEMS_LIMIT', 50),
+  maxPages: int('MAX_PAGES', 10),
+  serveStale: bool('SERVE_STALE', true),
+  articleTtlDays: int('ARTICLE_TTL_DAYS', 30),
+  logRetentionDays: int('LOG_RETENTION_DAYS', 30),
+  webDir: path.resolve(process.env.WEB_DIR ?? './dist/web'),
+};
+
+export type Config = typeof config;
