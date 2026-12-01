@@ -79,6 +79,19 @@ To build from a checkout: `docker compose -f compose.yml -f compose.dev.yml up -
 
 Old `makefulltextfeed.php` and `extract.php` URLs keep working, so you can switch one feed at a time.
 
+## FreshRSS 1.31 and other readers that block private addresses
+
+FreshRSS 1.31 and newer refuse feeds on private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`). If
+Unabridged runs on your LAN, the feed turns red and the FreshRSS log says `URL is not allowed to be resolved`. Allow
+only the Unabridged address on the FreshRSS container:
+
+```yaml
+environment:
+  - INTERNAL_HOST_ALLOWLIST=fulltext.example.com:443 # or unabridged:8080 on a shared Docker network
+```
+
+Separate more entries with spaces. Do not use `*` or a whole range, because that turns the protection off.
+
 ## Configuration
 
 Set these in `.env` (see `.env.example`) or as environment variables.
