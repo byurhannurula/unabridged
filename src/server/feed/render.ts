@@ -68,6 +68,7 @@ export function renderRss(feed: OutputFeed): string {
     out.push('<item>');
     out.push(`<title>${esc(clean(item.title))}</title>`);
     if (item.url) out.push(`<link>${esc(item.url)}</link>`);
+    if (item.comments) out.push(`<comments>${esc(item.comments)}</comments>`);
     out.push(`<guid isPermaLink="${item.guid === item.url}">${esc(clean(item.guid || item.url))}</guid>`);
     const date = rfc822(item.published);
     if (date) out.push(`<pubDate>${date}</pubDate>`);

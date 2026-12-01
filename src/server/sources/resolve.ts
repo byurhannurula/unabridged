@@ -1,6 +1,8 @@
 import { parseFeed } from '../feed/parse.ts';
 import { httpGet } from '../http.ts';
 import { normalizeUrl } from '../service/options.ts';
+import { expandRedditShorthand, isRedditHost, redditDrafts, type RedditKind } from './reddit.ts';
+import { isXHost, xDrafts } from './x.ts';
 import { channelFeed, channelIdFromHtml, idsFromUrl, isYouTubeHost, playlistFeed, videosOnlyFeed } from './youtube.ts';
 
 export type SourceKind =
@@ -14,6 +16,9 @@ export type SourceKind =
   | 'bluesky'
   | 'medium'
   | 'hackernews'
+  | RedditKind
+  | 'x-user'
+  | 'x-search'
   | 'page';
 
 export type Candidate = {
@@ -68,6 +73,8 @@ function shortcuts(url: URL): Draft[] {
   if (host === 'medium.com' && parts[0]?.startsWith('@')) {
     return [{ url: `https://medium.com/feed/${parts[0]}`, kind: 'medium', label: 'Medium posts' }];
   }
+  if (isRedditHost(url.hostname)) return redditDrafts(url);
+  if (isXHost(url.hostname)) return xDrafts(url);
   if (host === 'news.ycombinator.com') {
     return [{ url: 'https://news.ycombinator.com/rss', kind: 'hackernews', label: 'Hacker News front page' }];
   }
@@ -118,7 +125,7 @@ async function checkAll(drafts: Draft[]): Promise<Candidate[]> {
  * feeds the page links to, a feed at a common path, or, as the last choice, the page itself.
  */
 export async function resolveSource(input: string): Promise<Candidate[]> {
-  const url = new URL(normalizeUrl(input));
+  const url = new URL(normalizeUrl(expandRedditShorthand(input) ?? input));
   const known = shortcuts(url);
   if (known.length) return checkAll(known);
 

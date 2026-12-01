@@ -44,6 +44,10 @@ export const config = {
   serveStale: bool('SERVE_STALE', true),
   articleTtlDays: int('ARTICLE_TTL_DAYS', 30),
   logRetentionDays: int('LOG_RETENTION_DAYS', 30),
+  /** Base of a Nitter server, like http://nitter:8080, for X profiles and searches. */
+  nitterUrl: (process.env.NITTER_URL ?? '').trim().replace(/\/+$/, ''),
+  /** Base of an RSSHub server, like http://rsshub:1200, for X when Nitter is not set. */
+  rsshubUrl: (process.env.RSSHUB_URL ?? '').trim().replace(/\/+$/, ''),
   webDir: path.resolve(process.env.WEB_DIR ?? './dist/web'),
 };
 

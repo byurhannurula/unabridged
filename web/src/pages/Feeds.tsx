@@ -268,12 +268,16 @@ function AddFeed({
     <Drawer open={open} onClose={onClose} title="Add feed">
       <form className="form" onSubmit={find}>
         <label className="field">
-          <span className="field-label">Site, feed, YouTube channel or GitHub repo</span>
+          <span className="field-label">Site, feed or profile</span>
           <div className="copy-row">
             <input
-              type="url"
+              type="text"
+              inputMode="url"
+              autoCapitalize="off"
+              spellCheck={false}
               required
-              placeholder="https://www.youtube.com/@channel"
+              aria-describedby="source-help"
+              placeholder="https://www.youtube.com/@channel or r/selfhosted"
               value={input}
               onChange={(e) => {
                 setInput(e.target.value);
@@ -285,6 +289,9 @@ function AddFeed({
               {action.busy === 'find' ? 'Looking…' : 'Find feeds'}
             </button>
           </div>
+          <span id="source-help" className="small muted">
+            Also YouTube, GitHub, Reddit (r/name, u/name or a search address), Bluesky, Medium and X.
+          </span>
         </label>
       </form>
 

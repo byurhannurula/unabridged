@@ -10,6 +10,8 @@ export type FeedItem = {
   content: string | null;
   categories: string[];
   enclosures: { url: string; type: string | null; length: string | null }[];
+  /** Discussion page, when the link goes to the shared article instead (Reddit). */
+  comments?: string;
   /** Media RSS fields, set by YouTube, Mastodon and podcast feeds. */
   media?: FeedMedia;
 };

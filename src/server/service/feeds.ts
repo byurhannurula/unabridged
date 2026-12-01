@@ -129,9 +129,9 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
   }
 
   const adapter = adapterFor(feed.url);
-  const items = select(snapshot.items, options);
+  const items = select(snapshot.items, options, adapter);
   const jobs: ExtractJob[] = items
-    .filter((item) => adapter.extract && isDue(getArticle(item.url)))
+    .filter((item) => adapter.extract && !adapter.content(item) && isDue(getArticle(item.url)))
     .map((item) => ({
       url: item.url,
       feedId: feed.id,
@@ -164,11 +164,21 @@ async function refresh(feed: FeedRow, options: FeedOptions, selfUrl: string, tri
   return assemble(kept, options, selfUrl, feed.name, adapter);
 }
 
-function select(items: FeedItem[], options: FeedOptions): FeedItem[] {
-  return items.filter((item) => item.url && itemPasses(item, options.filters)).slice(0, options.max);
+function select(items: FeedItem[], options: FeedOptions, adapter: ItemAdapter): FeedItem[] {
+  return items
+    .map((item) => adapter.prepare?.(item) ?? item)
+    .filter((item) => item.url && itemPasses(item, options.filters))
+    .slice(0, options.max);
 }
 
 function toOutput(item: FeedItem, options: FeedOptions, adapter: ItemAdapter): OutputItem | null {
+  const output = bodyFor(item, options, adapter);
+  const footer = adapter.footer?.(item);
+  if (!output || !footer) return output;
+  return { ...output, fullContent: `${output.fullContent ?? ''}${applyLinkMode(footer, options.links)}` };
+}
+
+function bodyFor(item: FeedItem, options: FeedOptions, adapter: ItemAdapter): OutputItem | null {
   const thumbnail = item.media?.thumbnail ?? null;
   const built = adapter.content(item);
   if (built) return { ...item, image: thumbnail, fullContent: applyLinkMode(built, options.links), extraction: 'feed' };
@@ -194,7 +204,7 @@ function assemble(
   name: string | null,
   adapter: ItemAdapter,
 ): OutputFeed {
-  const items = select(snapshot.items, options)
+  const items = select(snapshot.items, options, adapter)
     .map((item) => toOutput(item, options, adapter))
     .filter((item): item is OutputItem => item !== null);
   return {

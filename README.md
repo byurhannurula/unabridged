@@ -29,6 +29,12 @@ It replaces the [FiveFilters Full-Text RSS](https://www.fivefilters.org/full-tex
   article is retried after 10 min, 1 h, 6 h and 24 h, and the feed's own text is used until then.
 - **Paste any URL.** It finds the feed from a site, a YouTube channel (with or without Shorts), a GitHub repo, a
   Bluesky or Mastodon profile, Medium or Hacker News.
+- **Reddit.** Follow a subreddit (hot, new or top of the week), a user, or a keyword search, site-wide or in one
+  subreddit. Type `r/name` or paste a Reddit search address. Link posts get the shared article in full, plus a link to
+  the comments.
+- **X (Twitter).** X has no public feeds and its API is paid, so Unabridged goes through a
+  [Nitter](https://github.com/zedeus/nitter) or [RSSHub](https://docs.rsshub.app/) server that you run. Set
+  `NITTER_URL` or `RSSHUB_URL`, then paste a profile, search or hashtag address.
 - **Filters per feed.** Keep or drop items by keyword or age, before any page is fetched.
 - **A rule editor.** Test how one page is extracted, step by step, then save a custom rule for that site.
 - **Rule tests.** Run a rule's own `test_url` and `test_contains` checks from the Site rules page.
@@ -96,6 +102,7 @@ App settings:
 | `CONCURRENCY`                             | `4`                        | Page fetches at the same time, across all sites.                                                                           |
 | `DEFAULT_MAX_ITEMS` / `MAX_ITEMS_LIMIT`   | `10` / `100`               | Items per feed, and the highest value allowed.                                                                             |
 | `SERVE_STALE`                             | `true`                     | Serve the last good copy when a source feed fails.                                                                         |
+| `NITTER_URL` / `RSSHUB_URL`               | empty                      | Base address of a Nitter or RSSHub server you run, like `http://nitter:8080`. Needed for X.                                |
 | `SITE_CONFIG_UPDATE_HOURS`                | `24`                       | How often to download the standard rules. `0` turns updates off.                                                           |
 | `ARTICLE_TTL_DAYS` / `LOG_RETENTION_DAYS` | `30` / `30`                | How long to keep cached articles and fetch history.                                                                        |
 
