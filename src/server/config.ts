@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { version } from './version.ts';
 
 function int(name: string, fallback: number): number {
   const raw = process.env[name];
@@ -27,15 +28,15 @@ export const config = {
     'https://codeload.github.com/fivefilters/ftr-site-config/tar.gz/refs/heads/master',
   siteConfigUpdateHours: int('SITE_CONFIG_UPDATE_HOURS', 24),
   apiKey: process.env.API_KEY ?? '',
-  /** Public base address, like https://fulltext.example.com. Reader URLs in the UI and OPML use it. */
+  /** Public base address, like https://fulltext.example.com. Every reader URL in the UI uses it. */
   publicUrl: (process.env.PUBLIC_URL ?? '').trim().replace(/\/+$/, ''),
-  userAgent: process.env.USER_AGENT ?? 'Unabridged/0.1 (self-hosted full-text feed reader)',
+  userAgent: process.env.USER_AGENT ?? `Unabridged/${version} (self-hosted full-text feed reader)`,
   fetchTimeoutMs: int('FETCH_TIMEOUT_MS', 15000),
   maxResponseBytes: int('MAX_RESPONSE_BYTES', 8 * 1024 * 1024),
   concurrency: int('CONCURRENCY', 4),
   perHostConcurrency: int('PER_HOST_CONCURRENCY', 1),
   perHostDelayMs: int('PER_HOST_DELAY_MS', 1000),
-  // FreshRSS gives up on slow feeds, so answer within this budget and finish the rest in the background.
+  // Feed readers give up on slow feeds, so answer within this budget and finish the rest in the background.
   responseBudgetMs: int('RESPONSE_BUDGET_MS', 12000),
   defaultMaxItems: int('DEFAULT_MAX_ITEMS', 10),
   maxItemsLimit: int('MAX_ITEMS_LIMIT', 100),

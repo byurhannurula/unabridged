@@ -4,6 +4,7 @@ import { config } from '../../config.ts';
 import { db } from '../../db.ts';
 import { extractArticle } from '../../extract/extractor.ts';
 import { baseUrl } from '../../links.ts';
+import { version } from '../../version.ts';
 import { extractAndStore } from '../../service/articles.ts';
 import { normalizeUrl, RequestError } from '../../service/options.ts';
 import { parseSiteConfig } from '../../siteconfig/parse.ts';
@@ -66,7 +67,7 @@ api.get('/stats', (c) => {
     uptimeMs: Date.now() - startedAt,
     rules: siteConfigStatus(),
     links: { base: baseUrl(c.req.url), fromConfig: Boolean(config.publicUrl), keyRequired: Boolean(config.apiKey) },
-    version: process.env.npm_package_version ?? '0.1.0',
+    version,
   });
 });
 

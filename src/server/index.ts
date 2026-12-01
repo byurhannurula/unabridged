@@ -4,6 +4,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { config } from './config.ts';
+import { version } from './version.ts';
 import { getMeta, prune } from './db.ts';
 import { api } from './routes/api/index.ts';
 import { publicRoutes } from './routes/public.ts';
@@ -42,7 +43,7 @@ async function maintainRules(): Promise<void> {
 }
 
 serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
-  console.log(`unabridged listening on http://${config.host}:${info.port}`);
+  console.log(`unabridged ${version} listening on http://${config.host}:${info.port}`);
 });
 
 prune();
