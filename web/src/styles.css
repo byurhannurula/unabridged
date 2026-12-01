@@ -1070,8 +1070,53 @@ textarea {
   justify-content: center;
 }
 
-.settings-form {
-  max-width: 640px;
+.settings {
+  display: grid;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.settings-section {
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
+  gap: 16px 40px;
+  padding: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.settings-section:first-child {
+  border-top: 0;
+}
+
+.settings-intro h3 {
+  font-size: 1rem;
+}
+
+.settings-intro p {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.settings-footer {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  border-radius: 0 0 var(--radius-m) var(--radius-m);
+}
+
+@media (max-width: 760px) {
+  .settings-section {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 20px 16px;
+  }
+
+  .settings-footer {
+    padding-inline: 16px;
+  }
 }
 
 .prefix-input {
@@ -1320,4 +1365,9 @@ textarea {
 
 .rule-test-fail {
   border-left-color: var(--error);
+}
+
+/* Side-by-side fields wrap onto their own lines before they get too narrow to read. */
+.field-row > .field {
+  flex: 1 1 220px;
 }
