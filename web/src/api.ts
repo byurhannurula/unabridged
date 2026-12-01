@@ -93,6 +93,17 @@ export type ExtractResult = {
   steps: string[];
 };
 
+export type AlertSettings = {
+  url: string;
+  format: 'ntfy' | 'json';
+  afterFailures: number;
+  tokenSet: boolean;
+  /** False while only environment variables apply. */
+  savedInDashboard: boolean;
+};
+
+export type Settings = { alerts: AlertSettings };
+
 export type Stats = {
   feeds: { total: number; ok: number | null; stale: number | null; error: number | null };
   fetches24h: { total: number; ok: number | null; stale: number | null; error: number | null };

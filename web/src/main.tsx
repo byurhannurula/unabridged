@@ -1,4 +1,4 @@
-import { Activity as ActivityIcon, FileCode2, Rss, ScanText } from 'lucide-react';
+import { Activity as ActivityIcon, FileCode2, Rss, ScanText, Settings as SettingsIcon } from 'lucide-react';
 import '@fontsource-variable/atkinson-hyperlegible-next';
 import '@fontsource-variable/geist';
 import { StrictMode, useState, type FormEvent } from 'react';
@@ -8,6 +8,7 @@ import { Activity } from './pages/Activity.tsx';
 import { FeedDetail } from './pages/FeedDetail.tsx';
 import { Feeds } from './pages/Feeds.tsx';
 import { Rules } from './pages/Rules.tsx';
+import { Settings } from './pages/Settings.tsx';
 import { Tester } from './pages/Tester.tsx';
 import { Footer } from './components/Footer.tsx';
 import { Logo } from './components/Logo.tsx';
@@ -21,6 +22,7 @@ const NAV = [
   { href: '/activity', label: 'Activity', icon: ActivityIcon, match: (p: string) => p === '/activity' },
   { href: '/test', label: 'Test a page', icon: ScanText, match: (p: string) => p === '/test' },
   { href: '/rules', label: 'Site rules', icon: FileCode2, match: (p: string) => p === '/rules' },
+  { href: '/settings', label: 'Settings', icon: SettingsIcon, match: (p: string) => p === '/settings' },
 ];
 
 function Page({ path }: { path: string }) {
@@ -29,6 +31,7 @@ function Page({ path }: { path: string }) {
   if (path === '/activity') return <Activity />;
   if (path === '/test') return <Tester />;
   if (path === '/rules') return <Rules />;
+  if (path === '/settings') return <Settings />;
   return <Feeds />;
 }
 

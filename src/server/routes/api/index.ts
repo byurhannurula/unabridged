@@ -4,6 +4,15 @@ import { config } from '../../config.ts';
 import { db } from '../../db.ts';
 import { extractArticle } from '../../extract/extractor.ts';
 import { sendAlert } from '../../notify.ts';
+import {
+  alertSettings,
+  normalizeAlerts,
+  publicAlertSettings,
+  resetAlertSettings,
+  saveAlertSettings,
+  SettingsError,
+  type AlertSettings,
+} from '../../settings.ts';
 import { baseUrl } from '../../links.ts';
 import { version } from '../../version.ts';
 import { extractAndStore } from '../../service/articles.ts';
@@ -33,6 +42,7 @@ api.use('*', async (c, next) => {
 });
 
 function statusFor(error: Error): 400 | 404 | 409 | 500 {
+  if (error instanceof SettingsError) return 400;
   if (error instanceof RequestError) return error.status as 400;
   if (error instanceof NotFound) return 404;
   if (error instanceof FeedConflictError) return 409;
@@ -69,20 +79,40 @@ api.get('/stats', (c) => {
     uptimeMs: Date.now() - startedAt,
     rules: siteConfigStatus(),
     links: { base: baseUrl(c.req.url), fromConfig: Boolean(config.publicUrl), keyRequired: Boolean(config.apiKey) },
-    alerts: config.notifyUrl ? { format: config.notifyFormat, afterFailures: config.notifyAfterFailures } : null,
+    alerts: alertSettings().url
+      ? { format: alertSettings().format, afterFailures: alertSettings().afterFailures }
+      : null,
     version,
   });
 });
 
+api.get('/settings', (c) => c.json({ alerts: publicAlertSettings() }));
+
+api.put('/settings/alerts', async (c) => {
+  saveAlertSettings((await c.req.json()) as Partial<AlertSettings>);
+  return c.json({ alerts: publicAlertSettings() });
+});
+
+api.delete('/settings/alerts', (c) => {
+  resetAlertSettings();
+  return c.json({ alerts: publicAlertSettings() });
+});
+
+/** Send a test alert with the values in the body, so they can be tried before saving. */
 api.post('/alerts/test', async (c) => {
+  const input = (await c.req.json().catch(() => ({}))) as Partial<AlertSettings>;
+  const settings = normalizeAlerts(input);
   try {
-    await sendAlert({
-      event: 'test',
-      title: 'Unabridged test alert',
-      message: 'Alerts work. You get one when a feed keeps failing, and one when it works again.',
-      link: config.publicUrl || null,
-      feed: null,
-    });
+    await sendAlert(
+      {
+        event: 'test',
+        title: 'Unabridged test alert',
+        message: 'Alerts work. You get one when a feed keeps failing, and one when it works again.',
+        link: config.publicUrl || null,
+        feed: null,
+      },
+      settings,
+    );
   } catch (error) {
     return c.json({ error: (error as Error).message }, 502);
   }

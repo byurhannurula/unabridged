@@ -1,4 +1,5 @@
 import { config } from './config.ts';
+import { alertSettings, type AlertSettings } from './settings.ts';
 import { feedHealth, getFeed, setAlertedAt } from './store/feeds.ts';
 
 export type Alert = {
@@ -20,8 +21,8 @@ const NTFY_TAGS: Record<Alert['event'], string> = {
  * ntfy takes JSON only at the server root, with the topic in the body. That way titles may hold any
  * character, which HTTP headers cannot.
  */
-function ntfyRequest(alert: Alert): { url: string; body: unknown } {
-  const target = new URL(config.notifyUrl);
+function ntfyRequest(alert: Alert, url: string): { url: string; body: unknown } {
+  const target = new URL(url);
   const parts = target.pathname.split('/').filter(Boolean);
   const topic = parts.pop() ?? '';
   target.pathname = parts.length ? `/${parts.join('/')}` : '/';
@@ -40,19 +41,21 @@ function ntfyRequest(alert: Alert): { url: string; body: unknown } {
 }
 
 // One body that Discord (content), Slack (text), Gotify (title, message, priority, extras) and custom scripts all read.
-function jsonRequest(alert: Alert): { url: string; body: unknown } {
+function jsonRequest(alert: Alert, url: string): { url: string; body: unknown } {
   const text = `${alert.title}\n${alert.message}${alert.link ? `\n${alert.link}` : ''}`;
   // Gotify phones only make a sound from priority 4; 8 and up is high.
   const priority = alert.event === 'failing' ? 8 : 5;
   const extras = alert.link ? { 'client::notification': { click: { url: alert.link } } } : undefined;
-  return { url: config.notifyUrl, body: { ...alert, content: text, text, priority, extras } };
+  return { url, body: { ...alert, content: text, text, priority, extras } };
 }
 
-export async function sendAlert(alert: Alert): Promise<void> {
-  if (!config.notifyUrl) throw new Error('Set NOTIFY_URL to send alerts.');
-  const { url, body } = config.notifyFormat === 'ntfy' ? ntfyRequest(alert) : jsonRequest(alert);
+/** @param settings Values to try before they are saved; the saved settings otherwise. */
+export async function sendAlert(alert: Alert, settings: AlertSettings = alertSettings()): Promise<void> {
+  if (!settings.url) throw new Error('Add an alert address first.');
+  const { url, body } =
+    settings.format === 'ntfy' ? ntfyRequest(alert, settings.url) : jsonRequest(alert, settings.url);
   const headers: Record<string, string> = { 'content-type': 'application/json' };
-  if (config.notifyToken) headers.authorization = `Bearer ${config.notifyToken}`;
+  if (settings.token) headers.authorization = `Bearer ${settings.token}`;
   const response = await fetch(url, {
     method: 'POST',
     headers,
@@ -69,7 +72,8 @@ function dashboardLink(id: number): string | null {
 
 /** After each fetch: send one alert when a feed starts failing, and one when it works again. */
 export async function checkFeedAlert(id: number): Promise<void> {
-  if (!config.notifyUrl) return;
+  const settings = alertSettings();
+  if (!settings.url) return;
   const feed = getFeed(id);
   if (!feed) return;
   const health = feedHealth(id);
@@ -77,7 +81,7 @@ export async function checkFeedAlert(id: number): Promise<void> {
   const base = { link: dashboardLink(id), feed: { id, name, url: feed.url } };
 
   let alert: Alert | null = null;
-  if (health.failingInRow >= config.notifyAfterFailures && !feed.alerted_at) {
+  if (health.failingInRow >= settings.afterFailures && !feed.alerted_at) {
     setAlertedAt(id, Date.now());
     alert = {
       ...base,
@@ -91,7 +95,7 @@ export async function checkFeedAlert(id: number): Promise<void> {
   }
   if (!alert) return;
   try {
-    await sendAlert(alert);
+    await sendAlert(alert, settings);
   } catch (error) {
     console.error(`alert for feed ${id} not sent: ${(error as Error).message}`);
   }

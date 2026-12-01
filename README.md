@@ -155,8 +155,11 @@ items use the feed's description and an embedded player.
 
 ## Alerts
 
-Set `NOTIFY_URL` to get a message when a feed fails 3 times in a row, and one when it works again. For
-[ntfy](https://ntfy.sh):
+You can get a message when a feed fails 3 times in a row, and one when it works again. Set it up on the **Settings**
+page: pick the service, paste the address, and send a test alert before you save. Values saved there win over the
+environment variables below. **Use environment variables** removes them again.
+
+To use environment variables instead, for [ntfy](https://ntfy.sh):
 
 ```sh
 NOTIFY_URL=https://ntfy.sh/your-secret-topic
@@ -172,8 +175,6 @@ NOTIFY_URL=https://gotify.example.com/message?token=YOUR_APP_TOKEN
 
 The `json` format also works for Discord and Slack webhooks. It sends `title`, `message`, `priority`, `event`, `link`
 and `feed`, so your own scripts can read it too. Set `PUBLIC_URL`, and the alert links to the feed's page.
-
-The Activity page has a button that sends a test alert.
 
 ## Security
 
