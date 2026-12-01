@@ -1,6 +1,6 @@
 {
   "name": "unabridged",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Self-hosted full-text RSS: turns summary feeds into full-article feeds for any feed reader.",
   "license": "MIT",
