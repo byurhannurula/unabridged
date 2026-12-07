@@ -34,16 +34,16 @@
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
-    "lefthook": "^2.2.4",
-    "lucide-react": "^1.84.0",
-    "oxfmt": "^0.80.0",
-    "oxlint": "^1.95.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "lefthook": "^2.3.1",
+    "lucide-react": "^1.88.0",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sonner": "^2.0.8",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.1"
   },
   "engines": {
     "node": ">=24"
