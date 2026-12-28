@@ -21,10 +21,10 @@
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "5.3.0",
-    "@hono/node-server": "^2.1.11",
+    "@fontsource-variable/geist": "5.3.1",
+    "@hono/node-server": "^2.2.0",
     "@mozilla/readability": "^0.6.0",
-    "fast-xml-parser": "^5.12.1",
+    "fast-xml-parser": "^5.12.2",
     "hono": "^4.13.23",
     "linkedom": "^0.18.15",
     "xpath": "^0.1.0"
